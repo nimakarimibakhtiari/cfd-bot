@@ -1,0 +1,70 @@
+import argparse, json, sys
+import pandas as pd
+from . import app, config, journal, news, prices, report
+
+HELP = {"run": "do today's cycle", "signals": "show what the strategy wants", "status": "account and scoreboard", "report": "write state/report.html", "news": "ask Grok for today's news",
+        "find": "search IG's markets by name", "check": "show IG's details for the markets in config.toml", "backfill": "download price history from IG demo", "update": "download the last few days from IG demo",
+        "import": "load prices from a CSV file", "halt": "stop trading", "resume": "allow trading again after a halt"}
+
+
+def main(argv=None):
+    a = argparse.ArgumentParser("cfdbot", description="Demo-only CFD trading bot")
+    s = a.add_subparsers(dest="cmd", required=True)
+    for k, h in HELP.items():
+        p = s.add_parser(k, help=h)
+        if k in ("find", "import", "halt"):
+            p.add_argument("text")
+    x = a.parse_args(argv)
+    c = config.load()
+    show = lambda v: print(json.dumps(v, indent=1, default=str))
+    if x.cmd == "run":
+        r = app.run_day(c)
+        show(r)
+        report.build()
+        return 1 if "error" in r["result"] or r["result"] == "halted" else 0
+    if x.cmd == "signals":
+        p, _ = app.plan(c, prices.load(list(app.usable(c))).dropna(how="all"))
+        print(pd.DataFrame(p).T[["trend", "skew", "forecast", "target", "problem"]].to_string())
+    elif x.cmd == "status":
+        show({"halted": journal.halted(), **app.scoreboard()})
+    elif x.cmd == "report":
+        print(report.build())
+    elif x.cmd == "news":
+        show(news.read_now())
+    elif x.cmd == "halt":
+        journal.halt("By hand: " + x.text)
+    elif x.cmd == "resume":
+        print("Was halted because:", journal.halted() or "it was not halted")
+        if journal.halted() and input("Type RESUME to allow trading again: ") == "RESUME":
+            journal.resume()
+    elif x.cmd == "import":
+        prices.merge(pd.read_csv(x.text, index_col=0, parse_dates=True))
+    else:
+        from .broker_ig import IGDemo
+        ms = {k: v for k, v in c["markets"].items() if v.get("epic")}
+        ig = IGDemo(ms)
+        if x.cmd == "find":
+            show(ig.search(x.text))
+        elif x.cmd == "check":
+            for k, v in ms.items():
+                d = ig.details(v["epic"])
+                i = d["instrument"]
+                show({k: {"name": i["name"], "expiry": i["expiry"], "contractSize": i.get("contractSize"), "valueOfOnePip": i.get("valueOfOnePip"), "onePipMeans": i.get("onePipMeans"),
+                          "currencies": [z["code"] for z in i.get("currencies") or []], "minDealSize": d["dealingRules"]["minDealSize"], "your_gbp_per_point": v.get("gbp_per_point")}})
+        else:                                                    # IG allows 10,000 price points a week
+            budget = 9500 if x.cmd == "backfill" else 600
+            have = pd.read_csv(prices.path(), index_col=0) if prices.path().exists() else pd.DataFrame()
+            for k in ms:
+                n = 345 if x.cmd == "backfill" else 8
+                if x.cmd == "backfill" and k in have and have[k].notna().sum() >= 330:
+                    continue
+                if n > budget:
+                    print("Weekly price allowance nearly used. Run backfill again next week for:", k, "onwards")
+                    break
+                budget -= n
+                prices.merge(ig.history(k, n).to_frame())
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

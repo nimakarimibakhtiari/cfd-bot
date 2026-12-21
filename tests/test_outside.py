@@ -1,0 +1,136 @@
+import asyncio, json
+from datetime import timedelta
+import numpy as np, pandas as pd, pytest
+from cfdbot import app, config, filings, journal, news, prices
+from cfdbot.broker_ig import IGDemo
+
+M = {"GOLD": {"class": "metal", "epic": "G", "expiry": "MAR-27", "gbp_per_point": 1.0}, "JPYUSD": {"class": "fx", "epic": "J", "expiry": "MAR-27", "gbp_per_point": 1.0, "invert": True}}
+
+
+class Reply:
+    def __init__(s, body, code=200, headers=None): s.body, s.status_code, s.headers, s.content, s.text = body, code, headers or {}, body, str(body)
+    def json(s): return s.body
+
+
+class FakeIG:
+    """Keeps positions the way IG does, so orders can be checked by their effect."""
+    def __init__(s, status="ACCEPTED"): s.headers, s.pos, s.n, s.log, s.status = {}, {}, 0, [], status
+    def post(s, url, **k): return Reply({}, 200, {"CST": "c", "X-SECURITY-TOKEN": "t"})
+    def request(s, verb, url, json=None, params=None, headers=None, **k):
+        p = url.split("/gateway/deal")[-1] if "/gateway" in url else url.split(":", 2)[-1].split("/", 1)[-1]
+        p = "/" + p.lstrip("/")
+        if p == "/accounts": return Reply({"accounts": [{"preferred": True, "balance": {"balance": 10000, "profitLoss": 0}}]})
+        if p == "/positions": return Reply({"positions": [{"market": {"epic": e, "expiry": "MAR-27"}, "position": {"dealId": i, "direction": d, "size": z}} for i, (e, d, z) in s.pos.items()]})
+        if p.startswith("/markets/"): return Reply({"dealingRules": {"minDealSize": {"value": 0.1}}})
+        if p.startswith("/confirms"): return Reply({"dealStatus": s.status, "reason": "x"})
+        if p.startswith("/prices"): return Reply({"prices": [{"snapshotTime": "2026/12/18 00:00:00", "closePrice": {"bid": 149.0, "ask": 151.0}}]})
+        assert p == "/positions/otc" and verb == "POST"
+        s.log.append((headers.get("_method", "POST"), json))
+        if headers.get("_method") == "DELETE":
+            e, d, z = s.pos[json["dealId"]]
+            assert json["direction"] != d and json["size"] <= z
+            z = round(z - json["size"], 2)
+            if z: s.pos[json["dealId"]] = (e, d, z)
+            else: del s.pos[json["dealId"]]
+        else:
+            assert json["stopDistance"] > 0 and json["forceOpen"] is True
+            s.n += 1; s.pos[f"D{s.n}"] = (json["epic"], json["direction"], json["size"])
+        return Reply({"dealReference": "r"})
+
+
+def ig(fake):
+    b = IGDemo(M, http=fake, pause=0)
+    b.mark({"GOLD": 2000.0, "JPYUSD": 1 / 150}, "2026-12-21")
+    return b
+
+
+def test_ig_grow_shrink_flip_flat():
+    f = FakeIG(); b = ig(f)
+    for w in (0.2, 0.3, 0.1, -0.2, 0.0):
+        assert b.set_position("GOLD", w, 2000.0, 0.15)["status"] in ("filled",)
+        assert b.weights().get("GOLD", 0) == pytest.approx(w, abs=0.0021)
+
+
+def test_ig_inverted_pair_goes_the_right_way():
+    f = FakeIG(); b = ig(f)
+    b.set_position("JPYUSD", 0.3, 1 / 150, 0.1)                       # long yen = SELL USD/JPY
+    assert f.log[-1][1]["direction"] == "SELL" and b.weights()["JPYUSD"] == pytest.approx(0.3, abs=0.02)
+    assert b.history("JPYUSD", 1).iloc[0] == pytest.approx(1 / 150)
+
+
+def test_ig_too_small_is_skipped_and_rejection_reported():
+    b = ig(FakeIG())
+    assert b.set_position("GOLD", 0.01, 2000.0, 0.15)["detail"][0][0] == "SKIPPED"
+    assert ig(FakeIG("REJECTED")).set_position("GOLD", 0.2, 2000.0, 0.15)["status"] == "problem"
+
+
+def test_ig_refuses_live_server():
+    with pytest.raises(RuntimeError): IGDemo(M, host="https://api.ig.com/gateway/deal", http=FakeIG())
+
+
+def test_ig_leaves_unknown_positions_alone():
+    f = FakeIG(); f.pos["MINE"] = ("OTHER", "BUY", 1.0)
+    assert ig(f).weights() == {}
+
+
+GOOD = '{"tension":85,"stories":[{"headline":"h","market":"oil","direction":1,"confidence":0.7,"sources":["u"]},{"headline":"no source","market":"oil","direction":1,"confidence":0.7,"sources":[]}]}'
+
+
+def test_news_can_only_cut():
+    assert news.multiplier(None) == 0.5
+    r = news.read_now(lambda p: "```json\n" + GOOD + "\n```")
+    assert r["ok"] and len(r["stories"]) == 1 and news.multiplier(r) == 0.5
+    assert news.multiplier(news.read_now(lambda p: '{"tension":0}')) == 1.0
+    for bad in ("sorry", '{"tension":900}', '{"tension":"BUY"}'):
+        assert news.multiplier(news.read_now(lambda p: bad)) == 0.5
+    r["at"], r["tension"] = (journal.now() - timedelta(hours=40)).isoformat(), 10
+    assert news.multiplier(r) == 0.5
+
+
+def test_grok_request_and_key_never_logged():
+    seen = {}
+    def post(url, body, headers): seen.update(body); return Reply({"output": [{"type": "message", "content": [{"text": GOOD}]}]})
+    assert news.grok("q", ["@a"], 1, post) == GOOD
+    assert "to_date" not in seen["tools"][0] and seen["tools"][0]["allowed_x_handles"] == ["a"]
+    def boom(p): raise RuntimeError("TEST-XAI_API_KEY")
+    news.read_now(boom)
+    assert "TEST-XAI" not in (config.STATE / "journal.jsonl").read_text()
+
+
+def table(rows):
+    return ('<informationTable xmlns="http://x">' + "".join(f"<infoTable><nameOfIssuer>{n}</nameOfIssuer><cusip>{c}</cusip><value>{v}</value><shrsOrPrnAmt><sshPrnamt>{s}</sshPrnamt></shrsOrPrnAmt></infoTable>" for n, c, v, s in rows) + "</informationTable>").encode()
+
+
+def test_fund_moves():
+    new, old = table([("APPLE", "1", 900, 10), ("APPLE", "1", 900, 10), ("NEWCO", "2", 500, 5)]), table([("APPLE", "1", 900, 40), ("GONE", "3", 100, 1)])
+    def get(url, headers=None, **k):
+        assert "TEST-SEC_CONTACT" in headers["User-Agent"]
+        if "submissions" in url: return Reply({"name": "BERKSHIRE HATHAWAY INC", "filings": {"recent": {"accessionNumber": ["1-1", "9-9", "2-2"], "form": ["13F-HR", "4", "13F-HR"], "filingDate": ["2026-11-14"] * 3, "reportDate": ["2026-09-30"] * 3}}})
+        if url.endswith("index.json"): return Reply({"directory": {"item": [{"name": "primary_doc.xml"}, {"name": "t.xml"}]}})
+        return Reply(new if "/11/" in url else old)
+    r = filings.fund_moves("Berkshire", get=get)
+    assert {m["issuer"]: m["move"] for m in r["moves"]} == {"APPLE": "cut", "NEWCO": "new", "GONE": "sold out"}
+    with pytest.raises(RuntimeError): filings.fund_moves("citadel", get=get)          # wrong company behind the id
+
+
+def test_speculators_and_politicians():
+    rows = [{"report_date_as_yyyy_mm_dd": f"2026-12-{16 - i:02d}T00", "noncomm_positions_long_all": 100 - i, "noncomm_positions_short_all": 10, "open_interest_all": 200} for i in range(15)] * 2
+    assert filings.speculator_positions("gold", get=lambda *a, **k: Reply(rows))["percentile_vs_history"] == 1.0
+    t = {"disclosure_date": journal.now().strftime("%m/%d/%Y"), "transaction_date": "x", "representative": "A", "ticker": "NVDA", "type": "Purchase", "amount": "$", "source_url": "u", "asset_description": ""}
+    assert len(filings.politician_trades("nvda", get=lambda u: Reply([t, {**t, "ticker": "X"}, {**t, "disclosure_date": None}]))["trades"]) == 1
+
+
+def test_connector_over_the_real_protocol(close):
+    from mcp import Client
+    from cfdbot.mcp_server import server
+    c = close.copy(); c.index = pd.bdate_range(end=journal.now().date(), periods=len(c)); prices.merge(c)
+    async def go():
+        async with Client(server) as s:
+            names = {t.name for t in (await s.list_tools()).tools}
+            assert names == {"bot_status", "todays_signals", "run_paper_day", "halt_trading", "market_news", "trader_posts", "fund_moves", "politician_trades", "speculator_positions"}
+            assert not (await s.call_tool("run_paper_day", {})).is_error
+            assert not (await s.call_tool("todays_signals", {"market": "gold"})).is_error
+            assert not (await s.call_tool("halt_trading", {"reason": "test"})).is_error
+            assert "halted" in str((await s.call_tool("run_paper_day", {})).content).lower()
+    asyncio.run(go())
+    assert journal.halted()

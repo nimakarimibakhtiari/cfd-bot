@@ -1,0 +1,110 @@
+[bot]
+mode = "paper"               # "paper" or "ig-demo". There is no real-money mode.
+paper_start_gbp = 10000
+news_can_cut_size = false    # off, because news rules did not help in testing. News is still logged and can be scored.
+
+[rails]
+max_gross = 1.5              # total position size, as a multiple of the account
+max_market = 0.35
+daily_loss = 0.03
+max_drawdown = 0.15
+
+[news]
+model = "grok-4.7"
+
+# For IG demo, fill in epic, expiry and gbp_per_point for each market (see README). Markets without them are skipped.
+# Use a dated (futures-style) contract to trade: in testing, overnight fees on cash CFDs wiped out the profit.
+
+[markets.US500]
+class = "idx"
+
+[markets.USTECH]
+class = "idx"
+
+[markets.GERMANY40]
+class = "idx"
+
+[markets.FTSE100]
+class = "idx"
+
+[markets.JAPAN225]
+class = "idx"
+
+[markets.HONGKONG]
+class = "idx"
+
+[markets.EURUSD]
+class = "fx"
+
+[markets.GBPUSD]
+class = "fx"
+
+[markets.JPYUSD]
+class = "fx"
+invert = true               # IG quotes this the other way round
+
+[markets.AUDUSD]
+class = "fx"
+
+[markets.CADUSD]
+class = "fx"
+invert = true               # IG quotes this the other way round
+
+[markets.CHFUSD]
+class = "fx"
+invert = true               # IG quotes this the other way round
+
+[markets.NZDUSD]
+class = "fx"
+
+[markets.MXNUSD]
+class = "fx"
+invert = true               # IG quotes this the other way round
+
+[markets.GOLD]
+class = "metal"
+
+[markets.SILVER]
+class = "metal"
+
+[markets.COPPER]
+class = "metal"
+
+[markets.PLATINUM]
+class = "metal"
+
+[markets.USCRUDE]
+class = "energy"
+
+[markets.NATGAS]
+class = "energy"
+
+[markets.CORN]
+class = "agri"
+
+[markets.WHEAT]
+class = "agri"
+
+[markets.SOYBEANS]
+class = "agri"
+
+[markets.SUGAR]
+class = "agri"
+
+[markets.COCOA]
+class = "agri"
+
+[markets.COFFEE]
+class = "agri"
+
+[markets.US10Y]
+class = "bond"
+
+[markets.US30Y]
+class = "bond"
+
+[markets.BUND]
+class = "bond"
+
+[markets.GILT]
+class = "bond"
