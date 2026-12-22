@@ -149,10 +149,10 @@ def carry_from_yahoo(markets, get=web.get, pause=0.5, now=None):
         near, far, years = contract_pair(m, now.date())
         try:
             a, b = fetch(near, get, "6mo"), fetch(far, get, "6mo")
-            c = ((a - b) / a / years).dropna()
-            if len(c) < 20 or c.abs().median() > 2:
+            gap = ((a - b) / a).dropna()                         # winter gas can really be 30% dearer than spring gas
+            if len(gap) < 20 or gap.abs().median() > 0.5:
                 raise ValueError("too few or implausible prices")
-            got[m] = finished(c, now)
+            got[m] = finished(gap / years, now)
         except Exception as e:
             failed[m] = f"{type(e).__name__}: {e}"[:120]
         time.sleep(pause)

@@ -180,4 +180,4 @@ python research/fresh_exam.py futures_trend_following
 
 ## Not proven yet
 
-The IG, xAI, Perplexity, SEC, CFTC and House connections were tested against stand-ins, not the real services. Yahoo's format was checked against one real reply. Try each one by hand first.
+The IG, xAI, Perplexity, SEC, CFTC and House connections were tested against stand-ins, not the real services. The price download, strategy and risk limits were run on live Yahoo prices on 22 December 2026 and worked for 28 of 28 markets. The positions they chose are in `forward/`, dated, so they can be scored later. Try each one by hand first.

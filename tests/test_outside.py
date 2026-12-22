@@ -258,3 +258,11 @@ def test_perplexity_answer_and_sources(monkeypatch):
     r = news.research("Does it work?", post)
     assert r == {"answer": "Yes.", "sources": [{"title": "T", "url": "https://a.example", "date": None}]}
     assert seen["url"] == "https://api.perplexity.ai/v1/agent" and seen["tools"] == [{"type": "web_search"}]
+
+
+def test_winter_gas_gap_is_kept_but_a_unit_error_is_not():
+    days = pd.bdate_range("2026-08-03", "2026-12-21", tz="America/New_York")
+    def get(scale): return lambda url, params, headers: yahoo(days, np.full(len(days), 3.24 if "NGG27" in url else 2.35 * scale))
+    now = pd.Timestamp("2026-12-22 09:00", tz="UTC")
+    assert prices.carry_from_yahoo(["NATGAS"], get(1), 0, now)["carry_updated"] == 1 and prices.load_carry().NATGAS.iloc[-1] > 3
+    assert "NATGAS" in prices.carry_from_yahoo(["NATGAS"], get(100), 0, now)["carry_failed"]
