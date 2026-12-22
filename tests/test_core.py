@@ -48,6 +48,15 @@ def test_core_holding_and_minimum_trade():
     assert np.abs(next_positions([9, 9], [0, 0], unit, R, core)).sum() <= 1.5
 
 
+def test_risk_level_scales_everything_but_the_loss_limits():
+    hot, unit = Rails(risk_level=1.5), np.array([0.05, 0.05])
+    a = next_positions([0.1, -0.2], [0, 0], unit, R, core_holding(["US500", "GOLD"], [1, 1], R))
+    b = next_positions([0.1, -0.2], [0, 0], unit, hot, core_holding(["US500", "GOLD"], [1, 1], hot))
+    assert np.allclose(b, 1.5 * a) and hot.max_gross == 2.25 and hot.max_drawdown == R.max_drawdown and hot.daily_loss == R.daily_loss
+    for bad in (0, 3):
+        with pytest.raises(ValueError): Rails(risk_level=bad)
+
+
 def test_expiry_warning(home):
     f = home / "config.toml"
     f.write_text(f.read_text().replace("[markets.GOLD]", '[markets.GOLD]\nexpiry_date = "2027-03-19"'))

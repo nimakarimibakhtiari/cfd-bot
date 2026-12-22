@@ -14,6 +14,14 @@ class Rails:
     max_move: float = 0.25        # a bigger one-day move is treated as a data error
     sp500_core: float = 0.15      # steady US500 holding, on top of the trend trades and inside max_gross
     min_trade: float = 0.01       # skip changes smaller than this share of the account
+    risk_level: float = 1.0       # scales every position and exposure limit together. The loss limits do not move.
+
+    def __post_init__(self):
+        k = self.risk_level
+        if not 0.25 <= k <= 1.5:
+            raise ValueError("risk_level must be between 0.25 and 1.5")
+        for name in ("max_gross", "max_market", "sp500_core", "min_trade"):
+            object.__setattr__(self, name, getattr(self, name) * k)
 
 
 def cap(w, rails):
@@ -31,6 +39,7 @@ def next_positions(target, current, unit, rails, core=0.0):
     """Trend trades move around the core holding. The target is capped first, a little under the limit, because capping
     only at the end would nudge every position every day and hand the profit to the broker in spread."""
     target, current, unit = (np.nan_to_num(np.asarray(x, float)) for x in (target, current, unit))
+    target, unit = target * rails.risk_level, unit * rails.risk_level
     core = np.broadcast_to(np.asarray(core, float), target.shape)
     aim = np.clip(target, -rails.max_market, rails.max_market)
     g, room = np.abs(aim).sum(), rails.max_gross - np.abs(core).sum()

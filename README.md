@@ -21,6 +21,30 @@ Simulated with the same code that runs the bot, after estimated spreads, slippag
 - It wins fewer than 1 trade in 4. The average win is about 9 times the average loss.
 - If the future edge is half the past one, there is about a 1 in 3 chance of a losing year, and about a 1 in 5 chance of hitting the 15% halt within three years.
 
+### Against hedge funds
+
+Compared with the SG Trend index, which tracks large trend-following hedge funds. The bot's row joins the two data sources in April 2024.
+
+| | Bot, simulated | SG Trend, as published | SG Trend, without interest on cash |
+|---|---|---|---|
+| 2000–Jun 2026, a year | 5.9% | 5.7% | 3.7% |
+| Worst fall | -17% | -23% | -30% |
+| 2021–Jun 2026, a year | 5.3% | 8.2% | 4.7% |
+
+This flatters the bot. The index is what real funds earned after fees. The bot's figures are a simulation, and it was designed on 2000–2020.
+
+### Risk level
+
+`risk_level` scales every position. It does not make the bot smarter: gains and losses grow together.
+
+| `risk_level` | 2000–Jun 2026, a year | Worst fall | Chance of a 25% fall within 3 years* |
+|---|---|---|---|
+| 1.0 (default) | 5.9% | -17% | 2% |
+| 1.25 | 7.3% | -20% | 6% |
+| 1.5 (maximum) | 8.7% | -24% | 13% |
+
+*Assuming half the past edge, and with the 15% halt switched off. In real use the halt would close everything first. At level 1.0 that would have happened in April 2025, and at 1.25 or 1.5 in August or September 2008.
+
 ### What the strategy is
 
 Trend trades in 30 markets, plus a steady 15% holding in the S&P 500. Changes smaller than 1% of the account are skipped, which cuts trading from about 10 orders a day to under 2.
