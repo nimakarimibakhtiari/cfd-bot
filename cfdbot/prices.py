@@ -55,40 +55,57 @@ def finished(s, now):
     return s if ny.hour >= 17 else s[s.index < ny.tz_localize(None).normalize()]
 
 
-def contracts():
-    """Which single contract each commodity's prices come from."""
+def sources():
+    """Market -> [symbol its prices come from, date of the last contract change or null]."""
     f = config.STATE / "contracts.json"
     return json.loads(f.read_text(encoding="utf8")) if f.exists() else {}
 
 
+def contracts():
+    return {m: x[0] for m, x in sources().items()}
+
+
+def join(old, new, since):
+    """Keep the old history up to `since`, scaled so both contracts agree on that day, then follow the new one. The contract change itself is not a price move."""
+    old = old.dropna()
+    return pd.concat([old[:since] * (new[since] / old[since]), new[new.index > since]])
+
+
 def from_yahoo(markets, get=web.get, pause=0.5, now=None):
-    """Two years of closes per market. When a commodity moves to a new contract its whole history is replaced, never spliced."""
-    now, got, failed, used = pd.Timestamp(now or journal.now()), {}, {}, contracts()
+    """Two years of closes per market. Commodities follow one contract at a time and are joined properly when it changes."""
+    now, got, failed, used = pd.Timestamp(now or journal.now()), {}, {}, sources()
+    table = load(list(markets)) if path().exists() else pd.DataFrame(columns=list(markets))
     for m in markets:
         if m not in YAHOO:
             failed[m] = "not on Yahoo"
             continue
         try:
-            s = None
+            s, sym, (was, since) = None, YAHOO[m], used.get(m, [None, None])
+            following = bool(was) and "=" not in was and m in COMMODITIES and table[m].notna().any()
             if m in COMMODITIES:
                 sym = contract_pair(m, now.date())[0]
                 try:
-                    s = fetch(sym, get, "2y")
+                    s = finished(fetch(sym, get, "2y"), now)
                 except Exception:
-                    pass
+                    if following:                                # a hiccup: keep the history and try again tomorrow
+                        raise
                 time.sleep(pause)
-            if s is None or len(s) < 340:                        # too new, or missing: fall back to the joined-up series
-                sym, s = YAHOO[m], fetch(YAHOO[m], get, "2y")
-            got[m], used[m] = finished(s, now), sym
+            if following and sym != was:
+                both = table[m].dropna().index.intersection(s.index)
+                since = str(both[-1].date()) if len(both) else None
+            if following and since and pd.Timestamp(since) in s.index:
+                s = join(table[m], s, pd.Timestamp(since))
+            elif s is None or len(s) < 340:                      # too new, or missing: use Yahoo's joined-up series for now
+                sym, since, s = YAHOO[m], None, finished(fetch(YAHOO[m], get, "2y"), now)
+            else:
+                since = None
+            got[m], used[m] = s, [sym, since]
         except Exception as e:
             failed[m] = f"{type(e).__name__}: {e}"[:120]
         time.sleep(pause)
     if got:
-        old = contracts()
-        moved = [m for m in got if old.get(m) and old[m] != used[m]]
-        if path().exists() and moved:
-            d = pd.read_csv(path(), index_col=0, parse_dates=True)
-            d.drop(columns=[m for m in moved if m in d]).to_csv(path())
+        if path().exists():
+            pd.read_csv(path(), index_col=0, parse_dates=True).drop(columns=[m for m in got if m in COMMODITIES], errors="ignore").to_csv(path())
         merge(pd.DataFrame(got))
         (config.STATE / "contracts.json").write_text(json.dumps(used, indent=1), encoding="utf8")
     return {"updated": len(got), "failed": failed}

@@ -198,24 +198,41 @@ def yahoo(days, px):
     return Reply({"chart": {"result": [{"meta": {"exchangeTimezoneName": "America/New_York"}, "timestamp": [int(d.timestamp()) for d in days], "indicators": {"quote": [{"close": list(px)}]}}]}})
 
 
-def test_new_contract_replaces_history_and_is_not_a_gain():
+def test_contracts_are_joined_and_a_change_is_not_a_gain():
     from cfdbot.broker_paper import Paper
-    days = pd.bdate_range("2025-01-02", "2027-01-04", tz="America/New_York")
-    base = np.linspace(100, 120, len(days))
-    b = Paper({"GOLD": "metal"})
-    def day(d):                                                               # every contract after GCG27 trades 50% higher
-        prices.from_yahoo(["GOLD"], lambda url, params, headers: yahoo(days, base * (1.0 if "GCG27" in url else 1.5)), 0, pd.Timestamp(d + " 23:00", tz="UTC"))
-        c = prices.load(["GOLD"])[:d]
+    days = pd.bdate_range("2025-01-02", "2027-03-31", tz="America/New_York")
+    base = np.linspace(100, 120, len(days)) * (1 + 0.01 * np.sin(np.arange(len(days))))
+    level, down, b = {"GCG27": 1.0, "GCJ27": 1.5, "GCM27": 1.2}, set(), Paper({"GOLD": "metal"})
+    def get(url, params, headers):
+        code = url.rsplit("/", 1)[1].split(".")[0]
+        if code in down or code not in level: raise RuntimeError("no answer")
+        start = {"GCM27": 300}.get(code, 0)                                   # the third contract has a short history of its own
+        end = (days <= pd.Timestamp(today[0], tz="America/New_York")).sum()
+        return yahoo(days[start:end], base[start:end] * level[code])
+    today = [None]
+    def day(d):
+        today[0] = d
+        r = prices.from_yahoo(["GOLD"], get, 0, pd.Timestamp(d + " 23:00", tz="UTC"))
+        c = prices.load(["GOLD"])
         b.mark({"GOLD": c.GOLD.iloc[-1]}, d, c, prices.contracts())
-        return c
-    c = day("2026-12-23")
-    assert prices.contracts()["GOLD"] == "GCG27.CMX"
+        return c, r
+    truth = pd.Series(base, days.tz_localize(None))
+    def same(c): return np.allclose(c.GOLD.pct_change().dropna(), truth[c.index].pct_change().dropna())
+    c, _ = day("2026-12-23")
+    assert prices.contracts()["GOLD"] == "GCG27.CMX" and same(c)
     b.set_position("GOLD", 0.3, c.GOLD.iloc[-1], .15)
-    day("2026-12-24")
     before = b.account()[0]
-    c = day("2027-01-04")
-    assert prices.contracts()["GOLD"] == "GCJ27.CMX" and c.GOLD.pct_change().abs().max() < 0.01
-    assert abs(b.account()[0] / before - 1) < 0.005                           # a small move and the roll cost, not +15%
+    c, _ = day("2027-01-04")
+    assert prices.contracts()["GOLD"] == "GCJ27.CMX" and same(c) and c.GOLD.iloc[-1] == pytest.approx(truth["2027-01-04"] * 1.5)
+    assert abs(b.account()[0] / before - 1 - 0.3 * (truth["2027-01-04"] / truth["2026-12-23"] - 1)) < 0.001   # the real move and the roll cost, not +50%
+    down.add("GCJ27")
+    _, r = day("2027-01-05")
+    assert "GOLD" in r["failed"] and same(prices.load(["GOLD"]))                # one failed download leaves the history alone
+    down.clear()
+    day("2027-01-06"); c, _ = day("2027-03-08")
+    assert prices.contracts()["GOLD"] == "GCM27.CMX" and same(c) and len(c) > 550
+    c, _ = day("2027-03-09")
+    assert same(c)
 
 
 def test_todays_bar_waits_for_new_york():
