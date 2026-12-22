@@ -4,7 +4,7 @@ with contextlib.redirect_stdout(io.StringIO()):
     from round4 import *
 from cfdbot import app,config,prices,journal
 import cfdbot;assert str(config.STATE).startswith(H)
-a=pd.read_parquet(G+'t-futures_trend_following/src/data_download/all_contracts_settlement.parquet');a['d']=pd.to_datetime(a.trade_date);a['e']=pd.to_datetime(a.expiration).dt.tz_localize(None);a=a[(a.settlement_price>0)&(a.d>=pd.Timestamp(A0)-pd.Timedelta(days=800))].drop_duplicates(['d','raw_symbol'])
+a=pd.read_parquet(G+'t-futures_trend_following/src/data_download/all_contracts_settlement.parquet');a['d']=pd.to_datetime(a.trade_date);a['e']=pd.to_datetime(a.expiration).dt.tz_localize(None);a=a[(a.d>=pd.Timestamp(A0)-pd.Timedelta(days=800))].drop_duplicates(['d','raw_symbol'])
 inv={v:k for k,v in RT.items()};back={v.removeprefix('1/'):k for k,v in prices.YAHOO.items()};code={v[0]:k for k,v in prices.CONTRACTS.items()}
 by={k:g.set_index('d').sort_index() for k,g in a.groupby('root')};CON={}
 def contract(sym):
