@@ -9,12 +9,12 @@ class Paper:
 
     def __init__(self, classes, start=10_000.0):
         self.cls, self.f = classes, config.STATE / "paper.json"
-        self.s = json.loads(self.f.read_text()) if self.f.exists() else {"cash": start, "peak": start, "previous": start, "pos": {}, "marked": None}
+        self.s = json.loads(self.f.read_text(encoding="utf8")) if self.f.exists() else {"cash": start, "peak": start, "previous": start, "pos": {}, "marked": None}
 
     def save(self):
         config.STATE.mkdir(parents=True, exist_ok=True)
         tmp = self.f.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.s, indent=1))
+        tmp.write_text(json.dumps(self.s, indent=1), encoding="utf8")
         tmp.replace(self.f)
 
     def side(self, m):

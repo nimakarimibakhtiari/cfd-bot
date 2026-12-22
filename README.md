@@ -80,11 +80,23 @@ cp .env.example .env
 python -m pytest
 ```
 
+On Windows, in PowerShell:
+
+```powershell
+py -3 -m venv .venv
+.venv\Scripts\python -m pip install -e ".[dev]"
+copy .env.example .env
+.venv\Scripts\cfdbot update
+.venv\Scripts\cfdbot run
+.venv\Scripts\cfdbot status
+```
+
 Fill in `.env` for the parts you use. Never commit it or paste keys into a chat.
 
 | Setting | Used for | Where to get it |
 |---|---|---|
 | `XAI_API_KEY` | News and trader posts from X | console.x.ai (paid by use) |
+| `PERPLEXITY_API_KEY` | Research questions (`web_research`) | Perplexity's API settings (paid by use, separate from a Perplexity subscription) |
 | `SEC_CONTACT` | Fund filings | Your own email address. The SEC asks callers to identify themselves |
 | `IG_DEMO_*` | Prices and demo trading | IG: My Account > Settings > API keys, on the demo account |
 

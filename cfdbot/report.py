@@ -20,5 +20,5 @@ def build():
 <h2>Positions</h2><table><tr><th>Market</th><th>Side</th><th>Share of account</th><th>Signal (-2 to 2)</th></tr>{rows or '<tr><td colspan=4>None</td></tr>'}</table></html>"""
     config.STATE.mkdir(parents=True, exist_ok=True)
     f = config.STATE / "report.html"
-    f.write_text(out)
+    f.write_text(out, encoding="utf8")
     return f

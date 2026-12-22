@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-K = json.loads((Path(__file__).parent / "constants.json").read_text())
+K = json.loads((Path(__file__).parent / "constants.json").read_text(encoding="utf8"))
 WEIGHTS = {"trend": 3.0, "skew": 1.0, "long": 1.0}
 MIN_DAYS = 330
 CARRY_CUT = 0.5

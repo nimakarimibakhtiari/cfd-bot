@@ -20,7 +20,7 @@ class IGDemo:
         self.m, self.host, self.pause = markets, host, pause
         self.active = {k: config.active_contract(v, today or date.today()) for k, v in markets.items()}
         self.f = config.STATE / "ig_demo.json"
-        self.s = json.loads(self.f.read_text()) if self.f.exists() else {}
+        self.s = json.loads(self.f.read_text(encoding="utf8")) if self.f.exists() else {}
         self.h = http or requests.Session()
         self.h.headers.update({"X-IG-API-KEY": config.secret("IG_DEMO_API_KEY"), "Accept": "application/json; charset=UTF-8", "Content-Type": "application/json"})
         r = self.h.post(self.host + "/session", json={"identifier": config.secret("IG_DEMO_USERNAME"), "password": config.secret("IG_DEMO_PASSWORD")},
@@ -72,7 +72,7 @@ class IGDemo:
         prev = self.s.get("previous", eq) if self.s.get("day") == day else self.s.get("equity", eq)
         self.s = {"day": day, "previous": prev, "equity": eq, "peak": max(eq, self.s.get("peak", eq))}
         config.STATE.mkdir(parents=True, exist_ok=True)
-        self.f.write_text(json.dumps(self.s))
+        self.f.write_text(json.dumps(self.s), encoding="utf8")
 
     def account(self):
         return self.s["equity"], self.s["peak"], self.s["previous"]

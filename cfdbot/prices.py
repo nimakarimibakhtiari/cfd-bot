@@ -58,7 +58,7 @@ def finished(s, now):
 def contracts():
     """Which single contract each commodity's prices come from."""
     f = config.STATE / "contracts.json"
-    return json.loads(f.read_text()) if f.exists() else {}
+    return json.loads(f.read_text(encoding="utf8")) if f.exists() else {}
 
 
 def from_yahoo(markets, get=web.get, pause=0.5, now=None):
@@ -90,7 +90,7 @@ def from_yahoo(markets, get=web.get, pause=0.5, now=None):
             d = pd.read_csv(path(), index_col=0, parse_dates=True)
             d.drop(columns=[m for m in moved if m in d]).to_csv(path())
         merge(pd.DataFrame(got))
-        (config.STATE / "contracts.json").write_text(json.dumps(used, indent=1))
+        (config.STATE / "contracts.json").write_text(json.dumps(used, indent=1), encoding="utf8")
     return {"updated": len(got), "failed": failed}
 
 
