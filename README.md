@@ -81,16 +81,16 @@ Trend trades in 34 markets, plus a steady 15% holding in the S&P 500. Changes sm
 
 **One idea to watch.** Holding government bonds for the last five trading days of each month helped in 2000–2020 and Apr 2024–Jun 2026, but not in 1980–1999 or 2021–Mar 2024. It is not in the bot.
 
-**Replay of the real daily job.** 3,033 weekdays from July 2014 to June 2026, using real contract prices for 20 markets, ran with no errors and no halts, including the Covid crash and the month oil went negative. Its daily results matched the backtest closely (correlation 0.98–0.99).
+**Replay of the real daily job.** 3,040 weekdays from July 2014 to June 2026, using real contract prices for the 20 markets that have them, ran with no failed downloads, errors or halts, including the Covid crash and the month oil went negative. This used the 1.8 prices and costs, with the older position limit of 1.5.
 
-| | Replay, a year | Backtest, a year |
+| | Replay, a year | Worst fall |
 |---|---|---|
-| Jul 2014–Jun 2017 | 2.7% | 3.6% |
-| Jul 2017–Jun 2020 | 3.3% | 3.9% |
-| Jul 2020–Jun 2023 | 6.0% | 4.4% |
-| Jul 2023–Jun 2026 | 4.1% | 2.9% |
+| Jul 2014–Jun 2017 | 2.3% | -7% |
+| Jul 2017–Jun 2020 | 2.9% | -11% |
+| Jul 2020–Jun 2023 | 7.1% | -13% |
+| Jul 2023–Jun 2026 | 2.7% | -14% |
 
-This is the closest thing to a live result so far: about 4% a year, with a worst fall of 14%.
+This is the closest thing to a live result so far: about 3.7% a year, without the extra bond markets.
 
 ## What to expect from paper trading
 
