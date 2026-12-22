@@ -85,7 +85,9 @@ Fill in `.env` for the parts you use. Never commit it or paste keys into a chat.
 
 ## Run it
 
-1. **Prices.** Fill in `price_epic`, `contracts` and `gbp_per_point` for each market in `config.toml`:
+1. **Paper first. No broker or keys needed.** `cfdbot update` downloads free daily prices from Yahoo for 28 of the 30 markets (not the German and UK government bonds), then `cfdbot run` trades a pretend £10,000 account.
+   Yahoo does not adjust commodity contracts when they roll, so commodity results on paper will be rougher than the simulations.
+2. **IG demo prices.** Fill in `price_epic`, `contracts` and `gbp_per_point` for each market in `config.toml`:
    ```toml
    [markets.GOLD]
    class = "metal"
@@ -98,7 +100,6 @@ Fill in `.env` for the parts you use. Never commit it or paste keys into a chat.
    ```
    Run `cfdbot check` and compare with the deal ticket on IG's site. A wrong `gbp_per_point` means wrong position sizes. Then run `cfdbot backfill`. IG allows 10,000 price points a week, so 30 markets take two weekly runs.
    With your own data instead: `cfdbot import prices.csv` (a date column, then one column per market name).
-2. **Paper first.** `cfdbot run` uses a pretend £10,000 account.
 3. **IG demo.** Set `mode = "ig-demo"` and run `cfdbot run`.
 4. **Every weekday**, after the US close:
    ```cron
@@ -125,6 +126,8 @@ In the Claude desktop app's MCP settings file:
 |---|---|
 | `bot_status`, `todays_signals` | Account, positions, what the strategy wants and why |
 | `market_news` | Grok searches X for market news and logs it for later scoring |
+| `log_news` | Records news Claude read on X itself, with no Grok key |
+| `update_prices` | Downloads free prices for the pretend account |
 | `trader_posts` | What named X accounts say they are trading |
 | `fund_moves` | What Berkshire, Bridgewater, Citadel and others bought and sold last quarter |
 | `politician_trades` | US House members' disclosed trades |
@@ -132,6 +135,8 @@ In the Claude desktop app's MCP settings file:
 | `run_paper_day`, `halt_trading` | Run the pretend account, or stop the bot |
 
 The connector cannot place broker orders, loosen a limit or restart a halted bot.
+
+News readings made by hand or by Claude are kept in `news_log/`. Load one with `cfdbot log-news news_log/2026-12-22.json`.
 
 ## Safety limits
 
@@ -156,4 +161,4 @@ python research/fresh_exam.py futures_trend_following
 
 ## Not proven yet
 
-The IG, xAI, SEC, CFTC and House connections were tested against stand-ins, not the real services. Try each one by hand first.
+The IG, xAI, SEC, CFTC and House connections were tested against stand-ins, not the real services. Yahoo's format was checked against one real reply. Try each one by hand first.

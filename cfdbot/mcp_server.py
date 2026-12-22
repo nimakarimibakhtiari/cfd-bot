@@ -48,6 +48,23 @@ def market_news() -> dict:
 
 
 @server.tool()
+def log_news(reading: dict, source: str) -> dict:
+    """Record a news reading you made yourself, for example from X in a browser, so it can be scored later. No Grok key needed.
+    reading = {"tension": 0-100 (50 is an ordinary day), "stories": [{"headline", "market", "direction": -1|0|1, "confidence": 0-1, "sources": [...]}]}
+    market is one of shares, bonds, gold, metals, oil, gas, crops, usd, eur, gbp, jpy. Use confidence of 0.3 or less for a story with only one source."""
+    return {**news.log_reading(reading, source), "size_multiplier_if_enabled": news.multiplier(news.latest())}
+
+
+@server.tool()
+def update_prices() -> dict:
+    """Download free daily prices for the pretend account."""
+    c = config.load()
+    if c["bot"]["mode"] != "paper":
+        raise RuntimeError("In broker mode, prices come from the broker. Use 'cfdbot update'.")
+    return prices.from_yahoo(list(c["markets"]))
+
+
+@server.tool()
 def trader_posts(handles: list[str], topic: str = "", days: int = 7) -> dict:
     """What named X accounts say about their trades. Costs a little xAI credit."""
     return {"answer": news.traders(handles, topic, min(max(days, 1), 30)), "warning": "Unverified claims. People post winners and hide losers."}

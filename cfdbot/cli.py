@@ -2,8 +2,8 @@ import argparse, json, sys
 import pandas as pd
 from . import app, config, journal, news, prices, report
 
-HELP = {"run": "do today's cycle", "signals": "show what the strategy wants", "status": "account and scoreboard", "report": "write state/report.html", "news": "ask Grok for today's news",
-        "find": "search IG's markets by name", "check": "show IG's details for the markets in config.toml", "backfill": "download price history from IG demo", "update": "download the last few days from IG demo",
+HELP = {"run": "do today's cycle", "signals": "show what the strategy wants", "status": "account and scoreboard", "report": "write state/report.html", "news": "ask Grok for today's news", "log-news": "record a news reading from a JSON file",
+        "find": "search IG's markets by name", "check": "show IG's details for the markets in config.toml", "backfill": "download price history from IG demo", "update": "download the latest prices (Yahoo in paper mode, IG in ig-demo mode)",
         "import": "load prices from a CSV file", "halt": "stop trading", "resume": "allow trading again after a halt"}
 
 
@@ -12,7 +12,7 @@ def main(argv=None):
     s = a.add_subparsers(dest="cmd", required=True)
     for k, h in HELP.items():
         p = s.add_parser(k, help=h)
-        if k in ("find", "import", "halt"):
+        if k in ("find", "import", "halt", "log-news"):
             p.add_argument("text")
     x = a.parse_args(argv)
     c = config.load()
@@ -31,6 +31,11 @@ def main(argv=None):
         print(report.build())
     elif x.cmd == "news":
         show(news.read_now())
+    elif x.cmd == "log-news":
+        j = json.loads(open(x.text, encoding="utf8").read())
+        show(news.log_reading(j, j.get("source", "file")))
+    elif x.cmd == "update" and c["bot"]["mode"] == "paper":
+        show(prices.from_yahoo(list(c["markets"])))
     elif x.cmd == "halt":
         journal.halt("By hand: " + x.text)
     elif x.cmd == "resume":

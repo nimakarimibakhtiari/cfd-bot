@@ -1,0 +1,13 @@
+{
+ "source": "Claude reading X in a browser, about 08:50 UK time",
+ "tension": 55,
+ "scheduled_event_within_24h": true,
+ "stories": [
+  {"headline": "US announces 100% tariff on anthracite coal imports, from 11 January 2027", "market": "metals", "direction": 0, "confidence": 0.5, "sources": ["@Reuters", "@DeItaone"]},
+  {"headline": "US Treasury yields above 5% weigh on gold and silver before US inflation data", "market": "gold", "direction": -1, "confidence": 0.3, "sources": ["@KitcoNewsNOW"]},
+  {"headline": "US Treasury yields above 5% before US inflation data", "market": "bonds", "direction": -1, "confidence": 0.3, "sources": ["@KitcoNewsNOW"]},
+  {"headline": "Oil edges down as Middle East supply rises, offsetting shipping risks", "market": "oil", "direction": -1, "confidence": 0.3, "sources": ["@Reuters"]},
+  {"headline": "Bank of Japan's underlying inflation gauge at a three-year high after last week's rate rise", "market": "jpy", "direction": 1, "confidence": 0.3, "sources": ["@business"]},
+  {"headline": "ECB's Kazaks says rates may have to rise further", "market": "eur", "direction": 1, "confidence": 0.2, "sources": ["@business"]}
+ ]
+}

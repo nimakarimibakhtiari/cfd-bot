@@ -127,7 +127,7 @@ def test_connector_over_the_real_protocol(close):
     async def go():
         async with Client(server) as s:
             names = {t.name for t in (await s.list_tools()).tools}
-            assert names == {"bot_status", "todays_signals", "run_paper_day", "halt_trading", "market_news", "trader_posts", "fund_moves", "politician_trades", "speculator_positions"}
+            assert names == {"bot_status", "todays_signals", "run_paper_day", "halt_trading", "market_news", "log_news", "update_prices", "trader_posts", "fund_moves", "politician_trades", "speculator_positions"}
             assert not (await s.call_tool("run_paper_day", {})).is_error
             assert not (await s.call_tool("todays_signals", {"market": "gold"})).is_error
             assert not (await s.call_tool("halt_trading", {"reason": "test"})).is_error
@@ -160,3 +160,23 @@ def test_failed_roll_never_doubles_up():
     b = IGDemo(ROLL, http=f, pause=0, today=date(2027, 3, 16)); b.mark({"GOLD": 2000.0}, "x")
     assert b.set_position("GOLD", 0.2, 2000.0, 0.15)["status"] == "problem"
     assert all(k == "DELETE" for k, _ in f.log)                                     # no new position was opened
+
+
+def test_yahoo_prices():
+    ts = [int(pd.Timestamp(d, tz="America/New_York").timestamp()) for d in ("2026-12-18", "2026-12-21", "2026-12-22")]
+    def get(url, params, headers):
+        if "NG=F" in url: raise RuntimeError("429")
+        return Reply({"chart": {"result": [{"meta": {"exchangeTimezoneName": "America/New_York"}, "timestamp": ts, "indicators": {"quote": [{"close": [150.0, None, 160.0]}]}}]}})
+    r = prices.from_yahoo(["GOLD", "JPYUSD", "NATGAS", "BUND"], get, 0, pd.Timestamp("2026-12-22 15:00", tz="UTC"))
+    d = pd.read_csv(prices.path(), index_col=0)
+    assert r["updated"] == 2 and set(r["failed"]) == {"NATGAS", "BUND"}
+    assert list(d.index) == ["2026-12-18"] and d.GOLD.iloc[0] == 150 and d.JPYUSD.iloc[0] == pytest.approx(1 / 150)      # today's unfinished bar is left out
+    prices.from_yahoo(["GOLD"], get, 0, pd.Timestamp("2026-12-22 22:30", tz="UTC"))
+    assert pd.read_csv(prices.path(), index_col=0).GOLD.iloc[-1] == 160
+
+
+def test_logged_reading_gets_the_same_checks():
+    s = {"headline": "h", "market": "oil", "direction": -1, "confidence": 0.3, "sources": ["@Reuters"]}
+    r = news.log_reading({"tension": 55, "stories": [s, {**s, "market": "TSLA"}]}, "claude reading X")
+    assert r["source"] == "claude reading X" and len(r["stories"]) == 1 and news.multiplier(r) == 1.0
+    with pytest.raises(ValueError): news.log_reading({"tension": 500}, "x")

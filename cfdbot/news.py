@@ -45,6 +45,12 @@ def read_now(ask=grok):
     return latest()
 
 
+def log_reading(reading, source):
+    """Record a reading someone else made, for example Claude reading X in a browser. Same checks as Grok's answers."""
+    journal.write("news", **{"ok": True, **parse(json.dumps(reading)), "source": str(source)[:80]})
+    return latest()
+
+
 def latest():
     x = journal.read("news", 1)
     return x[0] if x else None
