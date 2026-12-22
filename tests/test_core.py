@@ -141,3 +141,10 @@ def test_no_real_money_mode(home):
     f = home / "config.toml"
     f.write_text(f.read_text().replace('mode = "paper"', 'mode = "live"'))
     with pytest.raises(RuntimeError): config.load()
+
+
+def test_packaging_file_is_complete():
+    import tomllib
+    from pathlib import Path
+    p = tomllib.loads((Path(__file__).parents[1] / "pyproject.toml").read_text(encoding="utf8"))
+    assert p["project"]["version"] and set(p["project"]["scripts"]) == {"cfdbot", "cfdbot-mcp"} and p["tool"]["setuptools"]["package-data"]["cfdbot"]
