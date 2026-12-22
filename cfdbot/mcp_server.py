@@ -57,11 +57,11 @@ def log_news(reading: dict, source: str) -> dict:
 
 @server.tool()
 def update_prices() -> dict:
-    """Download free daily prices for the pretend account."""
+    """Download free daily prices and carry for the pretend account."""
     c = config.load()
     if c["bot"]["mode"] != "paper":
         raise RuntimeError("In broker mode, prices come from the broker. Use 'cfdbot update'.")
-    return prices.from_yahoo(list(c["markets"]))
+    return {**prices.from_yahoo(list(c["markets"])), **prices.carry_from_yahoo(list(c["markets"]))}
 
 
 @server.tool()

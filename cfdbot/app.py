@@ -23,14 +23,15 @@ def plan(c, close, today=None):
     today = pd.Timestamp(today or journal.now().date())
     rails = Rails(**c.get("rails", {}))
     bad = bad_markets(close, today, rails)
-    t, d = targets(close, {m: config.classes(c)[m] for m in close})
+    t, d = targets(close, {m: config.classes(c)[m] for m in close}, carry=prices.load_carry())
     row, ok = t.iloc[-1], d["ok"].iloc[-1]
     out = {}
     for m in close:
         why = bad.get(m) or (None if ok[m] else "needs 330 days of prices")
         out[m] = {"usable": why is None, "problem": why, "target": 0.0 if why else float(row[m]), "unit": float(d["unit_size"][m].iloc[-1]), "volatility": float(d["vol"][m].iloc[-1]),
                   "price": float(close[m].dropna().iloc[-1]) if close[m].notna().any() else None,
-                  **{k: None if why else round(float(v[m].iloc[-1]), 2) for k, v in d["signals"].items()}, "forecast": round(float(d["forecast"][m].iloc[-1]), 2)}
+                  **{k: None if why else round(float(v[m].iloc[-1]), 2) for k, v in d["signals"].items()}, "forecast": round(float(d["forecast"][m].iloc[-1]), 2),
+                  "carry": {1: "paid to hold long", -1: "paid to hold short", 0: "unknown"}[int(d["carry_side"][m].iloc[-1])]}
     return out, rails
 
 
@@ -92,7 +93,7 @@ def run_day(c, broker=None, today=None):
         except Exception as e:
             r = {"status": "problem", "detail": str(e)}
         orders.append({"market": m, "from": round(cur[i], 4), "to": round(float(new[i]), 4), **r})
-        journal.write("order", day=day, broker=broker.name, **orders[-1], why={k: p[m][k] for k in ("trend", "skew", "long", "forecast")})
+        journal.write("order", day=day, broker=broker.name, **orders[-1], why={k: p[m][k] for k in ("trend", "skew", "long", "forecast", "carry")})
         if r["status"] == "problem":
             journal.halt(f"Order problem in {m}. Check the account by hand.")
             break

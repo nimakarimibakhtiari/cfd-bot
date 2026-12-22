@@ -180,3 +180,15 @@ def test_logged_reading_gets_the_same_checks():
     r = news.log_reading({"tension": 55, "stories": [s, {**s, "market": "TSLA"}]}, "claude reading X")
     assert r["source"] == "claude reading X" and len(r["stories"]) == 1 and news.multiplier(r) == 1.0
     with pytest.raises(ValueError): news.log_reading({"tension": 500}, "x")
+
+
+def test_carry_from_contracts():
+    assert prices.contract_pair("GOLD", "2026-12-22") == ("GCG27.CMX", "GCJ27.CMX", pytest.approx(2 / 12))
+    assert prices.contract_pair("US500", "2026-12-22")[:2] == ("ESH27.CME", "ESM27.CME")
+    assert prices.contract_pair("USCRUDE", "2026-12-22")[:2] == ("CLG27.NYM", "CLH27.NYM")
+    days = pd.bdate_range("2026-11-02", "2026-12-21", tz="America/New_York")
+    def get(url, params, headers):
+        px = 82.0 if "CLG27" in url else 81.0
+        return Reply({"chart": {"result": [{"meta": {"exchangeTimezoneName": "America/New_York"}, "timestamp": [int(d.timestamp()) for d in days], "indicators": {"quote": [{"close": [px] * len(days)}]}}]}})
+    r = prices.carry_from_yahoo(["USCRUDE", "BUND"], get, 0, pd.Timestamp("2026-12-22 23:00", tz="UTC"))
+    assert r == {"carry_updated": 1, "carry_failed": {}} and prices.load_carry().USCRUDE.iloc[-1] == pytest.approx(1 / 82 * 12)

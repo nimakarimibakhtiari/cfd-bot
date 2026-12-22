@@ -16,20 +16,24 @@ SRC = {"US500": ("SP500", "idx"), "USTECH": ("NASDAQ", "idx"), "GERMANY40": ("DA
 
 
 def load():
-    A, R, L = {}, {}, {}
+    A, R, L, C = {}, {}, {}, {}
     day = lambda s: s.groupby(s.index.normalize()).last()
     for k, (m, _) in SRC.items():
         A[k] = day(pd.read_csv(D / f"adjusted_prices_csv/{m}.csv", index_col=0, parse_dates=True).iloc[:, 0].dropna())
         x = pd.read_csv(D / f"multiple_prices_csv/{m}.csv", index_col=0, parse_dates=True)
         R[k], L[k] = day(x.PRICE.dropna()), day(x.PRICE_CONTRACT.dropna())
+        y = x.dropna(subset=["PRICE", "CARRY"])
+        when = lambda q: pd.to_datetime(q.astype(float).astype(int).astype(str).str[:6], format="%Y%m")
+        gap = (when(y.CARRY_CONTRACT) - when(y.PRICE_CONTRACT)).dt.days / 365.25
+        C[k] = day(((y.PRICE - y.CARRY) / y.PRICE.abs() / gap).where(gap != 0).dropna())
     A = pd.DataFrame(A)
     A = A[A.index.dayofweek < 5]
     L = pd.DataFrame(L).reindex(A.index).ffill()
-    return A, pd.DataFrame(R).reindex(A.index), ((L != L.shift()) & L.shift().notna()).astype(float)
+    return A, pd.DataFrame(R).reindex(A.index), ((L != L.shift()) & L.shift().notna()).astype(float), pd.DataFrame(C).reindex(A.index)
 
 
 if __name__ == "__main__":
-    close, raw, rolls = load()
+    close, raw, rolls, carry = load()
     cls = {k: c for k, (_, c) in SRC.items()}
     k = dict.fromkeys(["ew16", "ew32", "ew64", "breakout", "momentum", "trend", "skew", "combined", "risk", "scale"], 1.0)
     CJ.write_text(json.dumps(k))
@@ -71,7 +75,7 @@ if __name__ == "__main__":
     CJ.write_text(json.dumps({a_: round(float(b_), 6) for a_, b_ in s.K.items()}, indent=1))
     print(CJ.read_text())
     P = {"1980-1999": slice("1980", "1999"), "2000-2020 (design)": IS, "2021-Mar 2024": slice("2021", "2024-03-28")}
-    for name, kw in {"no limits": dict(rails=free), "without the S&P core and trade minimum (version 1.0)": dict(rails=Rails(sp500_core=0, min_trade=0)), "AS SHIPPED": {}, "as shipped, double costs": dict(cost_mult=2.0)}.items():
+    for name, kw in {"no limits": dict(rails=free), "without the carry filter (version 1.3)": {}, "AS SHIPPED": dict(carry=carry), "as shipped, double costs": dict(cost_mult=2.0, carry=carry)}.items():
         p, w, d, _ = bt.run(close, cls, raw, rolls, **kw)
         print("\n" + name, "| average exposure", round(w.abs().sum(axis=1)[IS].mean(), 2), "| trades a day", round((w.diff().abs() > 1e-6).sum(axis=1)[IS].mean(), 1), "| turnover a year", round(w.diff().abs().sum(axis=1)[IS].mean() * 261, 1))
         for n, per in P.items():
@@ -79,4 +83,4 @@ if __name__ == "__main__":
         if name == "AS SHIPPED":
             print("  yearly", ((1 + p["2000":]).resample("YE").prod() - 1).round(3).tolist())
             p.to_csv(ROOT / "research/shipped_daily_returns.csv")
-            print("  halt test from 2000:", bt.run(close["1998":], cls, raw["1998":], rolls["1998":], halt=True)[3])
+            print("  halt test from 2000:", bt.run(close["1998":], cls, raw["1998":], rolls["1998":], halt=True, carry=carry)[3])

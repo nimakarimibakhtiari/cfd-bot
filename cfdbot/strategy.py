@@ -4,6 +4,7 @@ Three signals, each scaled so 1.0 is an average reading and 2.0 the maximum:
   trend : is the market rising or falling, judged at many speeds
   skew  : markets prone to sudden drops tend to pay a premium for holding them
   long  : a small constant lean to the long side
+One filter: a trade is halved when carry points the other way, meaning you would be paid to hold the opposite side.
 Every value on row t uses prices up to and including the close of row t. Trades are made at the next close.
 """
 import json
@@ -14,6 +15,7 @@ import pandas as pd
 K = json.loads((Path(__file__).parent / "constants.json").read_text())
 WEIGHTS = {"trend": 3.0, "skew": 1.0, "long": 1.0}
 MIN_DAYS = 330
+CARRY_CUT = 0.5
 
 
 def _vol(ret):
@@ -48,7 +50,16 @@ def raw_signals(close, raw=None):
     return {k: v.clip(-2, 2).where(ok) for k, v in sig.items()}, ret, vol, ok
 
 
-def targets(close, classes, raw=None):
+def carry_side(carry, like):
+    """+1 where holding long is paid, -1 where it costs, 0 where unknown or out of date. carry: annual roll yield, daily."""
+    if carry is None:
+        return pd.DataFrame(0.0, like.index, like.columns)
+    c = carry.reindex(columns=like.columns)
+    c = c.reindex(c.index.union(like.index)).ffill(limit=10).reindex(like.index)
+    return np.sign(c.ewm(span=60, min_periods=20).mean()).where(c.notna()).fillna(0.0)
+
+
+def targets(close, classes, raw=None, carry=None):
     """Target position per market as a fraction of equity (before the risk rails), plus a detail dict."""
     sig, ret, vol, ok = raw_signals(close, raw)
     f = (sum(WEIGHTS[k] * sig[k].fillna(0.0) for k in WEIGHTS) / K["combined"]).clip(-2, 2).where(ok, 0.0)
@@ -67,7 +78,9 @@ def targets(close, classes, raw=None):
         k[i] = np.sqrt(max(risk[i] @ (0.8 * c + 0.2 * eye) @ risk[i], 1e-12))
     brake = pd.Series((K["risk"] / k).clip(0.4, 2.0) ** 0.7, close.index)
     t = t.mul(brake, axis=0) * K["scale"]
-    return t, {"signals": sig, "forecast": f, "unit_size": size * K["scale"], "vol": ann, "brake": brake, "ret": ret, "ok": ok}
+    side = carry_side(carry, t)
+    t = t.where(np.sign(t) * side >= 0, t * CARRY_CUT)
+    return t, {"signals": sig, "forecast": f, "unit_size": size * K["scale"], "vol": ann, "brake": brake, "carry_side": side, "ret": ret, "ok": ok}
 
 
 def rebalance(target, current, unit_size, buffer=0.2):

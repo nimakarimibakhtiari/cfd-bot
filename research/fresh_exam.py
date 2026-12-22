@@ -16,7 +16,10 @@ r = r[r.index.dayofweek < 5]
 close = (100 * (1 + r.fillna(0)).cumprod()).where(r.notna().cummax())
 held = c.pivot(index="day", columns="market", values="held_symbol").reindex(r.index).ffill()
 rolls = ((held != held.shift()) & held.shift().notna()).astype(float)
-for name, rails in {"as shipped": Rails(), "trend trades only": Rails(sp500_core=0)}.items():
-    p = bt.run(close, {v[0]: v[1] for v in M.values()}, rolls=rolls, rails=rails)[0]
+gap = (pd.to_datetime(c.next_expiration) - pd.to_datetime(c.held_expiration)).dt.days / 365.25
+c["carry"] = ((c.held_settlement - c.next_settlement) / c.held_settlement / gap).where(gap > 0.02)
+carry = c.pivot(index="day", columns="market", values="carry").reindex(r.index)
+for name, rails in {"as shipped": Rails(), "no carry filter": Rails()}.items():
+    p = bt.run(close, {v[0]: v[1] for v in M.values()}, rolls=rolls, rails=rails, carry=carry if name == "as shipped" else None)[0]
     for a, b in (("2012", "2020"), ("2021", "2024-03"), ("2024-04", "2026-06-30")):
         print(f"{name:18s} {a} to {b:11s}", {k: round(float(v), 3) for k, v in bt.stats(p[a:b]).items()})

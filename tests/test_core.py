@@ -18,6 +18,20 @@ def test_no_lookahead(close):
         assert np.allclose(targets(close.iloc[:cut + 1], cls())[0].iloc[-1], full.iloc[cut], atol=1e-10)
 
 
+def test_carry_only_halves_trades_it_disagrees_with(close):
+    base = targets(close, cls())[0]
+    c = pd.DataFrame(0.05, close.index, close.columns)
+    c["GOLD"] = np.nan
+    t = targets(close, cls(), carry=c)[0].iloc[-1]
+    for m in close:
+        b = base[m].iloc[-1]
+        assert t[m] == pytest.approx(b if b >= 0 or m == "GOLD" else b / 2)
+    old = targets(close, cls(), carry=c.iloc[:-30])[0].iloc[-1]                 # carry that has gone stale is ignored
+    assert np.allclose(old, base.iloc[-1])
+    for cut in (500, 699):                                                    # and it never looks ahead
+        assert np.allclose(targets(close.iloc[:cut + 1], cls(), carry=c)[0].iloc[-1], targets(close, cls(), carry=c)[0].iloc[cut])
+
+
 def test_follows_trends():
     ix = pd.bdate_range("2022-01-03", periods=600)
     r = np.random.default_rng(1).normal(0, 0.008, (600, 2))

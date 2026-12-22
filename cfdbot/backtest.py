@@ -8,8 +8,8 @@ SPREAD_BP = {"idx": 5, "fx": 4, "metal": 8, "energy": 8, "agri": 15, "bond": 3} 
 SLIP_BP = 1.0                                                                         # extra per side
 
 
-def run(close, classes, raw=None, rolls=None, rails=Rails(), cost_mult=1.0, halt=False):
-    t, d = targets(close, classes, raw)
+def run(close, classes, raw=None, rolls=None, rails=Rails(), cost_mult=1.0, halt=False, carry=None):
+    t, d = targets(close, classes, raw, carry)
     T, U, n = t.values, d["unit_size"].values, len(t)
     w, cur = np.zeros_like(T), np.zeros(T.shape[1])
     side = np.array([(SPREAD_BP[classes[m]] / 2 + SLIP_BP) / 1e4 for m in close]) * cost_mult

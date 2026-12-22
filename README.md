@@ -10,16 +10,16 @@ Simulated with the same code that runs the bot, after estimated spreads, slippag
 
 | Period | Return a year | Worst fall | Months up | Trades won |
 |---|---|---|---|---|
-| 1980–1999 | 7.5% | -18% | 63% | 25% |
-| 2000–2020 (design period) | 6.0% | -14% | 64% | 22% |
-| 2021–Mar 2024 | 7.7% | -11% | 62% | 22% |
-| **Apr 2024–Jun 2026** (second data source, 20 markets) | **1.9%** | **-17%** | | |
+| 1980–1999 | 8.1% | -15% | 62% | 27% |
+| 2000–2020 (design period) | 6.8% | -13% | 64% | 24% |
+| 2021–Mar 2024 | 8.6% | -11% | 62% | 20% |
+| **Apr 2024–Jun 2026** (second data source, 20 markets) | **0.4%** | **-14%** | 56% | |
 
-- **Expect less than the first three rows.** The newest period made 1.9% a year, all of it from the S&P 500 holding. The trend trades alone lost slightly (-0.7% a year). A hedge fund trend index made 1.2%, and S&P 500 futures 17%.
-- The second source also gives lower numbers for earlier years: 5.3% for 2012–2020 and 4.0% for 2021–Mar 2024, on 20 markets instead of 30.
-- 23 of the 25 years from 2000 to March 2024 were up. The worst was 2018, at -7.7%.
-- It wins fewer than 1 trade in 4. The average win is about 9 times the average loss.
-- If the future edge is half the past one, there is about a 1 in 3 chance of a losing year, and about a 1 in 5 chance of hitting the 15% halt within three years.
+- **The newest period is much weaker than the rest.** SG Trend, a hedge fund index, made 1.2% a year over the same months, and S&P 500 futures 17%.
+- The second source also gives lower numbers for earlier years: 6.0% for 2012–2020 and 3.8% for 2021–Mar 2024.
+- 23 of the 25 years from 2000 to March 2024 were up. The worst was 2018, at -7.1%.
+- It wins about 1 trade in 4. The average win is about 10 times the average loss.
+- If the future edge is half the past one, there is about a 1 in 3 chance of a losing year, and about a 1 in 7 chance of hitting the 15% halt within three years.
 
 ### Against hedge funds
 
@@ -27,9 +27,9 @@ Compared with the SG Trend index, which tracks large trend-following hedge funds
 
 | | Bot, simulated | SG Trend, as published | SG Trend, without interest on cash |
 |---|---|---|---|
-| 2000–Jun 2026, a year | 5.9% | 5.7% | 3.7% |
-| Worst fall | -17% | -23% | -30% |
-| 2021–Jun 2026, a year | 5.3% | 8.2% | 4.7% |
+| 2000–Jun 2026, a year | 6.4% | 5.7% | 3.7% |
+| Worst fall | -14% | -23% | -30% |
+| 2021–Jun 2026, a year | 5.2% | 8.2% | 4.7% |
 
 This flatters the bot. The index is what real funds earned after fees. The bot's figures are a simulation, and it was designed on 2000–2020.
 
@@ -37,17 +37,19 @@ This flatters the bot. The index is what real funds earned after fees. The bot's
 
 `risk_level` scales every position. It does not make the bot smarter: gains and losses grow together.
 
-| `risk_level` | 2000–Jun 2026, a year | Worst fall | Chance of a 25% fall within 3 years* |
-|---|---|---|---|
-| 1.0 (default) | 5.9% | -17% | 2% |
-| 1.25 | 7.3% | -20% | 6% |
-| 1.5 (maximum) | 8.7% | -24% | 13% |
+| `risk_level` | 2000–Jun 2026, a year | Worst fall | Chance of a 25% fall within 3 years* | Chance of hitting the 15% halt within 3 years* |
+|---|---|---|---|---|
+| 1.0 (default) | 6.4% | -14% | 1% | 15% |
+| 1.25 | 8.0% | -17% | 3% | 32% |
+| 1.5 (maximum) | 9.6% | -20% | 8% | 50% |
 
-*Assuming half the past edge, and with the 15% halt switched off. In real use the halt would close everything first. At level 1.0 that would have happened in April 2025, and at 1.25 or 1.5 in August or September 2008.
+*Assuming half the past edge. Returns ignore the halt, which would have closed everything in September 2008 at levels 1.25 and 1.5.
 
 ### What the strategy is
 
 Trend trades in 30 markets, plus a steady 15% holding in the S&P 500. Changes smaller than 1% of the account are skipped, which cuts trading from about 10 orders a day to under 2.
+
+**Carry filter (new in 1.4).** Carry is what a market pays you to hold it, read from the price gap between neighbouring futures contracts. When carry points against a trade, the trade is halved. This raised return per unit of risk in 1980–1999, 2000–2010, 2011–2020 and 2021–Mar 2024, and at every setting tried. It lowered it in Apr 2024–Jun 2026 (0.4% a year with the filter, 1.9% without), which is too short a period to outweigh the other 44 years but is worth watching.
 
 ### Tried and left out
 
@@ -55,7 +57,10 @@ Trend trades in 30 markets, plus a steady 15% holding in the S&P 500. Changes sm
 |---|---|
 | Copying big futures speculators (CFTC) | Lost money in all four periods from 1988 to 2024 |
 | Betting against them | Better in older data, slightly worse in the newest |
-| Carry (being paid to hold a market) | Better before 2024, worse in the newest data |
+| Carry as a signal of its own | No better than using it as a filter |
+| 54 markets instead of 30 | Smaller falls but no better return per unit of risk, because the exposure limit spreads thinner |
+| Trend speed that follows volatility, trend that fades at extremes, trend direction only | Mixed: better in some periods, worse in others |
+| Ranking commodities by carry, relative momentum | Small or no gain |
 | Trading less often (wider bands) | Better on familiar years, worse on 1980–1991 |
 | Mixed core of shares, bonds and gold | No clear gain over the S&P 500 alone |
 | Faster trend, 2-year trend, less size in wild markets | No clear gain |
@@ -85,7 +90,7 @@ Fill in `.env` for the parts you use. Never commit it or paste keys into a chat.
 
 ## Run it
 
-1. **Paper first. No broker or keys needed.** `cfdbot update` downloads free daily prices from Yahoo for 28 of the 30 markets (not the German and UK government bonds), then `cfdbot run` trades a pretend £10,000 account.
+1. **Paper first. No broker or keys needed.** `cfdbot update` downloads free daily prices from Yahoo for 28 of the 30 markets (not the German and UK government bonds), plus carry for 24 of them, then `cfdbot run` trades a pretend £10,000 account.
    Yahoo does not adjust commodity contracts when they roll, so commodity results on paper will be rougher than the simulations.
 2. **IG demo prices.** Fill in `price_epic`, `contracts` and `gbp_per_point` for each market in `config.toml`:
    ```toml

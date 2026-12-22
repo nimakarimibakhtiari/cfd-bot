@@ -24,7 +24,7 @@ def main(argv=None):
         return 1 if "error" in r["result"] or r["result"] == "halted" else 0
     if x.cmd == "signals":
         p, _ = app.plan(c, prices.load(list(app.usable(c))).dropna(how="all"))
-        print(pd.DataFrame(p).T[["trend", "skew", "forecast", "target", "problem"]].to_string())
+        print(pd.DataFrame(p).T[["trend", "skew", "carry", "forecast", "target", "problem"]].to_string())
     elif x.cmd == "status":
         show({"halted": journal.halted(), "add_next_contract": app.expiring(c), **app.scoreboard()})
     elif x.cmd == "report":
@@ -35,7 +35,7 @@ def main(argv=None):
         j = json.loads(open(x.text, encoding="utf8").read())
         show(news.log_reading(j, j.get("source", "file")))
     elif x.cmd == "update" and c["bot"]["mode"] == "paper":
-        show(prices.from_yahoo(list(c["markets"])))
+        show({**prices.from_yahoo(list(c["markets"])), **prices.carry_from_yahoo(list(c["markets"]))})
     elif x.cmd == "halt":
         journal.halt("By hand: " + x.text)
     elif x.cmd == "resume":
@@ -68,6 +68,7 @@ def main(argv=None):
                     break
                 budget -= n
                 prices.merge(ig.history(k, n).to_frame())
+            show(prices.carry_from_yahoo(list(ms)))              # carry comes from exchange contracts in both modes
     return 0
 
 
