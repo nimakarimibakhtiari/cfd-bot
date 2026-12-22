@@ -91,7 +91,7 @@ Fill in `.env` for the parts you use. Never commit it or paste keys into a chat.
 ## Run it
 
 1. **Paper first. No broker or keys needed.** `cfdbot update` downloads free daily prices from Yahoo for 28 of the 30 markets (not the German and UK government bonds), plus carry for 24 of them, then `cfdbot run` trades a pretend £10,000 account.
-   Yahoo does not adjust commodity contracts when they roll, so commodity results on paper will be rougher than the simulations.
+   Yahoo's joined-up commodity prices jump at every contract change, so the bot uses the history of one single contract instead (new in 1.5). In a check of 685 dates from 2014 to 2026, that pointed the wrong way 7% of the time against 15% for joined-up prices. Trading on joined-up prices would have cut return per unit of risk in all four test periods, for example from 1.07 to 0.87 in 1980–1999.
 2. **IG demo prices.** Fill in `price_epic`, `contracts` and `gbp_per_point` for each market in `config.toml`:
    ```toml
    [markets.GOLD]
@@ -132,6 +132,7 @@ In the Claude desktop app's MCP settings file:
 | `bot_status`, `todays_signals` | Account, positions, what the strategy wants and why |
 | `market_news` | Grok searches X for market news and logs it for later scoring |
 | `log_news` | Records news Claude read on X itself, with no Grok key |
+| `web_research` | Asks Perplexity a question and returns the answer with its sources (needs `PERPLEXITY_API_KEY`) |
 | `update_prices` | Downloads free prices for the pretend account |
 | `trader_posts` | What named X accounts say they are trading |
 | `fund_moves` | What Berkshire, Bridgewater, Citadel and others bought and sold last quarter |
@@ -166,4 +167,4 @@ python research/fresh_exam.py futures_trend_following
 
 ## Not proven yet
 
-The IG, xAI, SEC, CFTC and House connections were tested against stand-ins, not the real services. Yahoo's format was checked against one real reply. Try each one by hand first.
+The IG, xAI, Perplexity, SEC, CFTC and House connections were tested against stand-ins, not the real services. Yahoo's format was checked against one real reply. Try each one by hand first.

@@ -20,17 +20,28 @@ class Paper:
     def side(self, m):
         return (SPREAD_BP[self.cls[m]] / 2 + SLIP_BP) / 1e4
 
-    def mark(self, price, day):
-        """Move open positions to the new prices. price: market -> close. Each pos is {'gbp': signed size, 'price': p}."""
+    def mark(self, price, day, close=None, contracts=None):
+        """Move open positions to the new prices. price: market -> close. With close (the price table), gains are measured inside today's
+        table, so a switch to a new contract does not look like a price move. A switch costs one round trip of spread."""
         if self.s["marked"] == day:
             return
-        self.s["previous"] = self.s["cash"]
+        self.s["previous"], contracts = self.s["cash"], contracts or {}
         for m, p in self.s["pos"].items():
+            start = p["price"]
+            if close is not None and m in close and self.s["marked"]:
+                then = close[m].dropna()[:self.s["marked"]]
+                start = float(then.iloc[-1]) if len(then) else start
             if price.get(m):
-                move = price[m] / p["price"] - 1
+                move = price[m] / start - 1
                 self.s["cash"] += p["gbp"] * move
                 p["gbp"], p["price"] = p["gbp"] * (1 + move), price[m]
-            if self.s["marked"] and (int(day[5:7]) - 1) // 3 != (int(self.s["marked"][5:7]) - 1) // 3:
+            now_in, quarter = contracts.get(m), lambda d: (int(d[5:7]) - 1) // 3
+            if now_in and "=" not in now_in:
+                rolled = p.get("contract") not in (None, now_in)
+            else:
+                rolled = bool(self.s["marked"]) and quarter(day) != quarter(self.s["marked"])
+            p["contract"] = now_in
+            if rolled:
                 self.s["cash"] -= abs(p["gbp"]) * 2 * self.side(m)
         self.s["peak"], self.s["marked"] = max(self.s["peak"], self.s["cash"]), day
         self.save()
@@ -46,7 +57,7 @@ class Paper:
         old = self.s["pos"].get(m, {"gbp": 0.0})["gbp"]
         new = weight * self.s["cash"]
         self.s["cash"] -= abs(new - old) * self.side(m)
-        self.s["pos"][m] = {"gbp": new, "price": price}
+        self.s["pos"][m] = {**self.s["pos"].get(m, {}), "gbp": new, "price": price}
         if abs(new) < 1e-9:
             del self.s["pos"][m]
         self.save()

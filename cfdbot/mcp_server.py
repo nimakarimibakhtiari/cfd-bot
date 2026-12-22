@@ -71,6 +71,12 @@ def trader_posts(handles: list[str], topic: str = "", days: int = 7) -> dict:
 
 
 @server.tool()
+def web_research(question: str) -> dict:
+    """Ask Perplexity a research question and get an answer with sources. Costs a little Perplexity API credit. Changes nothing in the bot."""
+    return {**news.research(question), "warning": "A lead to check, not evidence. Test any trading idea on the full history before using it."}
+
+
+@server.tool()
 def fund_moves(fund: str) -> dict:
     """What a big fund bought and sold last quarter, from its SEC filing. Try berkshire, bridgewater, citadel or scion."""
     return filings.fund_moves(fund)

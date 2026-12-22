@@ -11,7 +11,7 @@ def home(tmp_path, monkeypatch):
     shutil.copy(ROOT / "config.toml", tmp_path)
     monkeypatch.setattr(config, "HOME", tmp_path)
     monkeypatch.setattr(config, "STATE", tmp_path / "state")
-    for k in ("XAI_API_KEY", "SEC_CONTACT", "IG_DEMO_API_KEY", "IG_DEMO_USERNAME", "IG_DEMO_PASSWORD"):
+    for k in ("XAI_API_KEY", "PERPLEXITY_API_KEY", "SEC_CONTACT", "IG_DEMO_API_KEY", "IG_DEMO_USERNAME", "IG_DEMO_PASSWORD"):
         monkeypatch.setenv(k, "TEST-" + k)
     return tmp_path
 

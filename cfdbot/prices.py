@@ -1,5 +1,5 @@
 """Daily closes live in state/prices.csv: first column date, then one column per market."""
-import time
+import json, time
 import pandas as pd
 from . import config, journal, web
 
@@ -28,8 +28,8 @@ def merge(new):
     return d
 
 
-# Free prices for the pretend account. Unofficial and for personal use. Commodity contracts are not adjusted when they roll, which
-# overstates some markets (natural gas most of all), so use IG's prices for anything beyond paper trading. A leading 1/ means inverted.
+# Free prices for the pretend account. Unofficial and for personal use. A leading 1/ means inverted. Yahoo's joined-up commodity series
+# (GC=F and so on) jump whenever the contract changes, so for commodities the history of one single contract is used instead.
 YAHOO = {"US500": "ES=F", "USTECH": "NQ=F", "GERMANY40": "^GDAXI", "FTSE100": "^FTSE", "JAPAN225": "^N225", "HONGKONG": "^HSI", "EURUSD": "EURUSD=X", "GBPUSD": "GBPUSD=X", "AUDUSD": "AUDUSD=X",
          "NZDUSD": "NZDUSD=X", "JPYUSD": "1/JPY=X", "CADUSD": "1/CAD=X", "CHFUSD": "1/CHF=X", "MXNUSD": "1/MXN=X", "GOLD": "GC=F", "SILVER": "SI=F", "COPPER": "HG=F", "PLATINUM": "PL=F", "USCRUDE": "CL=F",
          "NATGAS": "NG=F", "CORN": "ZC=F", "WHEAT": "ZW=F", "SOYBEANS": "ZS=F", "SUGAR": "SB=F", "COCOA": "CC=F", "COFFEE": "KC=F", "US10Y": "ZN=F", "US30Y": "ZB=F"}
@@ -44,23 +44,53 @@ def parse_yahoo(j, invert=False):
     return 1 / s if invert else s
 
 
+def fetch(symbol, get, span):
+    return parse_yahoo(get("https://query1.finance.yahoo.com/v8/finance/chart/" + symbol.removeprefix("1/"), params={"range": span, "interval": "1d"},
+                           headers={"User-Agent": "Mozilla/5.0"}).json(), symbol.startswith("1/"))
+
+
+def finished(s, now):
+    """Drop today's bar until 17:00 in New York, because until then it is still moving."""
+    ny = now.tz_convert("America/New_York")
+    return s if ny.hour >= 17 else s[s.index < ny.tz_localize(None).normalize()]
+
+
+def contracts():
+    """Which single contract each commodity's prices come from."""
+    f = config.STATE / "contracts.json"
+    return json.loads(f.read_text()) if f.exists() else {}
+
+
 def from_yahoo(markets, get=web.get, pause=0.5, now=None):
-    """Two years of closes per market. Today's bar is left out until 22:00 UTC, because until then it is still moving."""
-    now, got, failed = pd.Timestamp(now or journal.now()), {}, {}
+    """Two years of closes per market. When a commodity moves to a new contract its whole history is replaced, never spliced."""
+    now, got, failed, used = pd.Timestamp(now or journal.now()), {}, {}, contracts()
     for m in markets:
         if m not in YAHOO:
             failed[m] = "not on Yahoo"
             continue
-        sym = YAHOO[m]
         try:
-            j = get("https://query1.finance.yahoo.com/v8/finance/chart/" + sym.removeprefix("1/"), params={"range": "2y", "interval": "1d"}, headers={"User-Agent": "Mozilla/5.0"}).json()
-            s = parse_yahoo(j, sym.startswith("1/"))
-            got[m] = s if now.hour >= 22 else s[s.index < now.tz_localize(None).normalize()]
+            s = None
+            if m in COMMODITIES:
+                sym = contract_pair(m, now.date())[0]
+                try:
+                    s = fetch(sym, get, "2y")
+                except Exception:
+                    pass
+                time.sleep(pause)
+            if s is None or len(s) < 340:                        # too new, or missing: fall back to the joined-up series
+                sym, s = YAHOO[m], fetch(YAHOO[m], get, "2y")
+            got[m], used[m] = finished(s, now), sym
         except Exception as e:
             failed[m] = f"{type(e).__name__}: {e}"[:120]
         time.sleep(pause)
     if got:
+        old = contracts()
+        moved = [m for m in got if old.get(m) and old[m] != used[m]]
+        if path().exists() and moved:
+            d = pd.read_csv(path(), index_col=0, parse_dates=True)
+            d.drop(columns=[m for m in moved if m in d]).to_csv(path())
         merge(pd.DataFrame(got))
+        (config.STATE / "contracts.json").write_text(json.dumps(used, indent=1))
     return {"updated": len(got), "failed": failed}
 
 
@@ -70,6 +100,7 @@ CONTRACTS = {"US500": ("ES", "CME", "HMUZ"), "USTECH": ("NQ", "CME", "HMUZ"), "E
              "CADUSD": ("6C", "CME", "HMUZ"), "CHFUSD": ("6S", "CME", "HMUZ"), "NZDUSD": ("6N", "CME", "HMUZ"), "MXNUSD": ("6M", "CME", "HMUZ"), "GOLD": ("GC", "CMX", "GJMQZ"), "SILVER": ("SI", "CMX", "HKNUZ"),
              "COPPER": ("HG", "CMX", "HKNUZ"), "PLATINUM": ("PL", "NYM", "FJNV"), "USCRUDE": ("CL", "NYM", "FGHJKMNQUVXZ"), "NATGAS": ("NG", "NYM", "FGHJKMNQUVXZ"), "CORN": ("ZC", "CBT", "HKNUZ"), "WHEAT": ("ZW", "CBT", "HKNUZ"),
              "SOYBEANS": ("ZS", "CBT", "FHKNX"), "SUGAR": ("SB", "NYB", "HKNV"), "COCOA": ("CC", "NYB", "HKNUZ"), "COFFEE": ("KC", "NYB", "HKNUZ"), "US10Y": ("ZN", "CBT", "HMUZ"), "US30Y": ("ZB", "CBT", "HMUZ")}
+COMMODITIES = {"GOLD", "SILVER", "COPPER", "PLATINUM", "USCRUDE", "NATGAS", "CORN", "WHEAT", "SOYBEANS", "SUGAR", "COCOA", "COFFEE"}
 
 
 def contract_pair(market, today):
@@ -100,11 +131,11 @@ def carry_from_yahoo(markets, get=web.get, pause=0.5, now=None):
             continue
         near, far, years = contract_pair(m, now.date())
         try:
-            a, b = (parse_yahoo(get("https://query1.finance.yahoo.com/v8/finance/chart/" + x, params={"range": "6mo", "interval": "1d"}, headers={"User-Agent": "Mozilla/5.0"}).json()) for x in (near, far))
+            a, b = fetch(near, get, "6mo"), fetch(far, get, "6mo")
             c = ((a - b) / a / years).dropna()
             if len(c) < 20 or c.abs().median() > 2:
                 raise ValueError("too few or implausible prices")
-            got[m] = c if now.hour >= 22 else c[c.index < now.tz_localize(None).normalize()]
+            got[m] = finished(c, now)
         except Exception as e:
             failed[m] = f"{type(e).__name__}: {e}"[:120]
         time.sleep(pause)

@@ -127,7 +127,7 @@ def test_connector_over_the_real_protocol(close):
     async def go():
         async with Client(server) as s:
             names = {t.name for t in (await s.list_tools()).tools}
-            assert names == {"bot_status", "todays_signals", "run_paper_day", "halt_trading", "market_news", "log_news", "update_prices", "trader_posts", "fund_moves", "politician_trades", "speculator_positions"}
+            assert names == {"bot_status", "todays_signals", "run_paper_day", "halt_trading", "market_news", "log_news", "update_prices", "trader_posts", "fund_moves", "politician_trades", "speculator_positions", "web_research"}
             assert not (await s.call_tool("run_paper_day", {})).is_error
             assert not (await s.call_tool("todays_signals", {"market": "gold"})).is_error
             assert not (await s.call_tool("halt_trading", {"reason": "test"})).is_error
@@ -165,7 +165,7 @@ def test_failed_roll_never_doubles_up():
 def test_yahoo_prices():
     ts = [int(pd.Timestamp(d, tz="America/New_York").timestamp()) for d in ("2026-12-18", "2026-12-21", "2026-12-22")]
     def get(url, params, headers):
-        if "NG=F" in url: raise RuntimeError("429")
+        if "/NG" in url: raise RuntimeError("429")
         return Reply({"chart": {"result": [{"meta": {"exchangeTimezoneName": "America/New_York"}, "timestamp": ts, "indicators": {"quote": [{"close": [150.0, None, 160.0]}]}}]}})
     r = prices.from_yahoo(["GOLD", "JPYUSD", "NATGAS", "BUND"], get, 0, pd.Timestamp("2026-12-22 15:00", tz="UTC"))
     d = pd.read_csv(prices.path(), index_col=0)
@@ -192,3 +192,52 @@ def test_carry_from_contracts():
         return Reply({"chart": {"result": [{"meta": {"exchangeTimezoneName": "America/New_York"}, "timestamp": [int(d.timestamp()) for d in days], "indicators": {"quote": [{"close": [px] * len(days)}]}}]}})
     r = prices.carry_from_yahoo(["USCRUDE", "BUND"], get, 0, pd.Timestamp("2026-12-22 23:00", tz="UTC"))
     assert r == {"carry_updated": 1, "carry_failed": {}} and prices.load_carry().USCRUDE.iloc[-1] == pytest.approx(1 / 82 * 12)
+
+
+def yahoo(days, px):
+    return Reply({"chart": {"result": [{"meta": {"exchangeTimezoneName": "America/New_York"}, "timestamp": [int(d.timestamp()) for d in days], "indicators": {"quote": [{"close": list(px)}]}}]}})
+
+
+def test_new_contract_replaces_history_and_is_not_a_gain():
+    from cfdbot.broker_paper import Paper
+    days = pd.bdate_range("2025-01-02", "2027-01-04", tz="America/New_York")
+    base = np.linspace(100, 120, len(days))
+    b = Paper({"GOLD": "metal"})
+    def day(d):                                                               # every contract after GCG27 trades 50% higher
+        prices.from_yahoo(["GOLD"], lambda url, params, headers: yahoo(days, base * (1.0 if "GCG27" in url else 1.5)), 0, pd.Timestamp(d + " 23:00", tz="UTC"))
+        c = prices.load(["GOLD"])[:d]
+        b.mark({"GOLD": c.GOLD.iloc[-1]}, d, c, prices.contracts())
+        return c
+    c = day("2026-12-23")
+    assert prices.contracts()["GOLD"] == "GCG27.CMX"
+    b.set_position("GOLD", 0.3, c.GOLD.iloc[-1], .15)
+    day("2026-12-24")
+    before = b.account()[0]
+    c = day("2027-01-04")
+    assert prices.contracts()["GOLD"] == "GCJ27.CMX" and c.GOLD.pct_change().abs().max() < 0.01
+    assert abs(b.account()[0] / before - 1) < 0.005                           # a small move and the roll cost, not +15%
+
+
+def test_todays_bar_waits_for_new_york():
+    s = pd.Series([1.0, 2.0], pd.to_datetime(["2026-07-20", "2026-07-21"]))
+    assert len(prices.finished(s, pd.Timestamp("2026-07-21 20:30", tz="UTC"))) == 1                       # 16:30 in New York
+    assert len(prices.finished(s, pd.Timestamp("2026-07-21 21:30", tz="UTC"))) == 2                       # 22:30 in London in summer
+
+
+def test_paper_day_with_missing_markets(close):
+    c = close.iloc[:600].drop(columns=["BUND", "GILT"]); prices.merge(c)
+    r = app.run_day(config.load(), today=c.index[-1])
+    assert r["result"] == "ok" and set(r["skipped"]) == {"BUND", "GILT"} and r["orders"]
+
+
+def test_perplexity_answer_and_sources(monkeypatch):
+    from cfdbot import news
+    monkeypatch.setenv("PERPLEXITY_API_KEY", "k")
+    seen = {}
+    def post(url, body, headers):
+        seen.update(url=url, **body)
+        return Reply({"output": [{"type": "search_results", "results": [{"id": 1, "title": "T", "url": "https://a.example", "snippet": "s"}]},
+                                 {"type": "message", "content": [{"type": "output_text", "text": "Yes.", "annotations": []}]}]})
+    r = news.research("Does it work?", post)
+    assert r == {"answer": "Yes.", "sources": [{"title": "T", "url": "https://a.example", "date": None}]}
+    assert seen["url"] == "https://api.perplexity.ai/v1/agent" and seen["tools"] == [{"type": "web_search"}]

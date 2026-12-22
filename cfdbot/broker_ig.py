@@ -65,7 +65,7 @@ class IGDemo:
         """The strategy's price -> (IG's price, direction). IG quotes USD/JPY where the strategy uses JPY/USD, so both flip."""
         return (1 / price, -1) if self.m[m].get("invert") else (price, 1)
 
-    def mark(self, price, day):
+    def mark(self, price, day, close=None, contracts=None):
         self.price = price
         eq = [a for a in self.call("GET", "/accounts", "1")["accounts"] if a.get("preferred")][0]["balance"]
         eq = float(eq["balance"]) + float(eq["profitLoss"])

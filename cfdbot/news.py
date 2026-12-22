@@ -22,6 +22,20 @@ def grok(prompt, handles=None, days=1, post=web.post):
     return "".join(x.get("text", "") for o in r.get("output", []) if o.get("type") == "message" for x in o.get("content", []))
 
 
+PERPLEXITY = "https://api.perplexity.ai/v1/agent"
+
+
+def research(question, post=web.post):
+    """A web-searched answer from Perplexity with the pages it used. Its search is opt-in, so the tool is always switched on."""
+    c = config.load()["news"]
+    r = post(PERPLEXITY, {"model": c.get("perplexity_model", "openai/gpt-6.2-sol"), "input": question[:4000], "max_steps": 3, "tools": [{"type": "web_search"}],
+                          "instructions": RULES + "Prefer primary sources and out-of-sample evidence after costs. Say plainly when you cannot find something."},
+             {"Authorization": "Bearer " + config.secret("PERPLEXITY_API_KEY")}).json()
+    out = r.get("output", [])
+    return {"answer": "".join(x.get("text", "") for o in out if o.get("type") == "message" for x in o.get("content", []) if x.get("type") == "output_text"),
+            "sources": [{"title": x.get("title"), "url": x.get("url"), "date": x.get("date")} for o in out if o.get("type") == "search_results" for x in o.get("results", [])][:20]}
+
+
 def parse(text):
     j = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
     t = float(j["tension"])

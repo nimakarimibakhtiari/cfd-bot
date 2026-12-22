@@ -58,7 +58,7 @@ def run_day(c, broker=None, today=None):
         day = str(close.index[-1].date())
         if any(r["day"] == day and r["broker"] == broker.name for r in journal.read("day")):
             return {"result": "already done", "day": day}
-        broker.mark({m: x["price"] for m, x in p.items() if x["price"]}, day)
+        broker.mark({m: x["price"] for m, x in p.items() if x["price"]}, day, close, prices.contracts())
         equity, peak, prev = broker.account()
         state = account_state(equity, peak, prev, rails)
         have = broker.weights()
@@ -101,7 +101,7 @@ def run_day(c, broker=None, today=None):
         journal.halt("Account is 15% below its peak (or its numbers look wrong). Positions closed.")
     equity = broker.account()[0]
     journal.write("day", day=day, broker=broker.name, equity=equity, peak=peak, state=state, news_multiplier=reading, exposure=float(np.abs(new).sum()),
-                  positions={m: float(x) for m, x in zip(ms, new) if x}, signals={m: p[m]["forecast"] for m in ms if p[m]["usable"]}, prices={m: p[m]["price"] for m in ms})
+                  positions={m: float(x) for m, x in zip(ms, new) if x}, signals={m: p[m]["forecast"] for m in ms if p[m]["usable"]}, prices={m: p[m]["price"] for m in ms}, moves={m: float(x) for m, x in close.ffill().pct_change(fill_method=None).iloc[-1].items() if x == x})
     return {"result": state, "day": day, "equity": round(equity, 2), "exposure": round(float(np.abs(new).sum()), 2), "orders": orders, "add_next_contract": expiring(c, today), "skipped": {m: p[m]["problem"] for m in ms if not p[m]["usable"]}}
 
 
@@ -111,8 +111,7 @@ def scoreboard():
     days = sorted(d)
     if len(days) < 2:
         return {"days": len(days), "note": "Not enough days yet."}
-    hits = [np.sign(d[a]["signals"][m]) == np.sign(d[b]["prices"][m] / d[a]["prices"][m] - 1) for a, b in zip(days, days[1:]) for m in d[a]["signals"]
-            if d[a]["prices"].get(m) and d[b]["prices"].get(m) and d[a]["signals"][m] and d[b]["prices"][m] != d[a]["prices"][m]]
+    hits = [np.sign(d[a]["signals"][m]) == np.sign(d[b]["moves"][m]) for a, b in zip(days, days[1:]) for m in d[a]["signals"] if d[a]["signals"][m] and d[b].get("moves", {}).get(m)]
     e = pd.Series([d[x]["equity"] for x in days])
     return {"days": len(days), "from": days[0], "to": days[-1], "account_change": round(float(e.iloc[-1] / e.iloc[0] - 1), 4), "worst_fall": round(float((e / e.cummax() - 1).min()), 4),
             "next_day_direction_right": round(float(np.mean(hits)), 3) if hits else None, "forecasts_scored": len(hits),

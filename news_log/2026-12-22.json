@@ -1,13 +1,83 @@
 {
- "source": "Claude reading X in a browser, about 08:50 UK time",
+ "source": "Claude reading X in a browser about 08:50 UK time, then Grok on X about 09:00",
  "tension": 55,
  "scheduled_event_within_24h": true,
  "stories": [
-  {"headline": "US announces 100% tariff on anthracite coal imports, from 11 January 2027", "market": "metals", "direction": 0, "confidence": 0.5, "sources": ["@Reuters", "@DeItaone"]},
-  {"headline": "US Treasury yields above 5% weigh on gold and silver before US inflation data", "market": "gold", "direction": -1, "confidence": 0.3, "sources": ["@KitcoNewsNOW"]},
-  {"headline": "US Treasury yields above 5% before US inflation data", "market": "bonds", "direction": -1, "confidence": 0.3, "sources": ["@KitcoNewsNOW"]},
-  {"headline": "Oil edges down as Middle East supply rises, offsetting shipping risks", "market": "oil", "direction": -1, "confidence": 0.3, "sources": ["@Reuters"]},
-  {"headline": "Bank of Japan's underlying inflation gauge at a three-year high after last week's rate rise", "market": "jpy", "direction": 1, "confidence": 0.3, "sources": ["@business"]},
-  {"headline": "ECB's Kazaks says rates may have to rise further", "market": "eur", "direction": 1, "confidence": 0.2, "sources": ["@business"]}
+  {
+   "headline": "US announces 100% tariff on anthracite coal imports, from 11 January 2027",
+   "market": "metals",
+   "direction": 0,
+   "confidence": 0.5,
+   "sources": [
+    "@Reuters",
+    "@DeItaone"
+   ]
+  },
+  {
+   "headline": "US Treasury yields above 5% weigh on gold and silver before US inflation data",
+   "market": "gold",
+   "direction": -1,
+   "confidence": 0.3,
+   "sources": [
+    "@KitcoNewsNOW"
+   ]
+  },
+  {
+   "headline": "US Treasury yields above 5% before US inflation data",
+   "market": "bonds",
+   "direction": -1,
+   "confidence": 0.3,
+   "sources": [
+    "@KitcoNewsNOW"
+   ]
+  },
+  {
+   "headline": "Bank of Japan's underlying inflation gauge at a three-year high after last week's rate rise",
+   "market": "jpy",
+   "direction": 1,
+   "confidence": 0.3,
+   "sources": [
+    "@business"
+   ]
+  },
+  {
+   "headline": "ECB's Kazaks says rates may have to rise further",
+   "market": "eur",
+   "direction": 1,
+   "confidence": 0.2,
+   "sources": [
+    "@business"
+   ]
+  },
+  {
+   "headline": "Oil: supply risk near Hormuz supports prices, while reports of rising Middle East supply weigh on them",
+   "market": "oil",
+   "direction": 0,
+   "confidence": 0.3,
+   "sources": [
+    "https://x.com/StayInformedNow/status/2134931822437978412",
+    "https://x.com/Mayhem4Markets/status/2135064243334427103",
+    "@Reuters"
+   ]
+  },
+  {
+   "headline": "US Congress passes tighter AI chip export controls on China",
+   "market": "shares",
+   "direction": -1,
+   "confidence": 0.3,
+   "sources": [
+    "https://x.com/Mayhem4Markets/status/2135064243334427103",
+    "https://x.com/Aifinds_daily/status/2135299744326881627"
+   ]
+  },
+  {
+   "headline": "Trend-following funds reported heavily short US shares, on bank estimates",
+   "market": "shares",
+   "direction": 1,
+   "confidence": 0.2,
+   "sources": [
+    "https://x.com/Barchart/status/2135209074497106217"
+   ]
+  }
  ]
 }
