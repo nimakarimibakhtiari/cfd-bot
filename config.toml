@@ -8,11 +8,13 @@ max_gross = 1.5              # total position size, as a multiple of the account
 max_market = 0.35
 daily_loss = 0.03
 max_drawdown = 0.15
+sp500_core = 0.15           # steady S&P 500 holding, inside max_gross. 0 turns it off
+min_trade = 0.01            # skip changes smaller than 1% of the account
 
 [news]
 model = "grok-4.7"
 
-# For IG demo, fill in epic, expiry and gbp_per_point for each market (see README). Markets without them are skipped.
+# For IG demo, fill in price_epic, contracts and gbp_per_point for each market (see README). Markets without them are skipped.
 # Use a dated (futures-style) contract to trade: in testing, overnight fees on cash CFDs wiped out the profit.
 
 [markets.US500]

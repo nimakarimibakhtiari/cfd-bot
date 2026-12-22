@@ -12,7 +12,7 @@ server = MCPServer("cfd-bot", instructions="Tools for a demo-only CFD trading bo
 def bot_status() -> dict:
     """Account, positions, halt state and how the bot has done so far."""
     d = journal.read("day", 1)
-    return {"halted": journal.halted(), "last_day": {k: v for k, v in d[0].items() if k not in ("prices", "signals")} if d else None, "scoreboard": app.scoreboard(), "recent_errors": journal.read("error", 3)}
+    return {"halted": journal.halted(), "last_day": {k: v for k, v in d[0].items() if k not in ("prices", "signals")} if d else None, "scoreboard": app.scoreboard(), "recent_errors": journal.read("error", 3), "add_next_contract": app.expiring(config.load())}
 
 
 @server.tool()

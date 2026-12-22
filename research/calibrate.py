@@ -65,13 +65,13 @@ if __name__ == "__main__":
         c = (1 - g) * c + g * np.outer(x[i], x[i]); kk.append(np.sqrt(max(r[i] @ (.8 * c + .2 * e) @ r[i], 1e-12)))
     s.K["risk"] = float(pd.Series(kk, close.index)[IS].mean())
     from cfdbot.risk import Rails
-    free = Rails(max_gross=99, max_market=99)
+    free = Rails(max_gross=99, max_market=99, sp500_core=0, min_trade=0)
     p = bt.run(close, cls, raw, rolls, free)[0]
     s.K["scale"] = float(.10 / (p[IS].std() * 261 ** .5))
     CJ.write_text(json.dumps({a_: round(float(b_), 6) for a_, b_ in s.K.items()}, indent=1))
     print(CJ.read_text())
     P = {"1980-1999": slice("1980", "1999"), "2000-2020 (design)": IS, "2021-Mar 2024": slice("2021", "2024-03-28")}
-    for name, kw in {"no caps": dict(rails=free), "AS SHIPPED": {}, "as shipped, double costs": dict(cost_mult=2.0)}.items():
+    for name, kw in {"no limits": dict(rails=free), "without the S&P core and trade minimum (version 1.0)": dict(rails=Rails(sp500_core=0, min_trade=0)), "AS SHIPPED": {}, "as shipped, double costs": dict(cost_mult=2.0)}.items():
         p, w, d, _ = bt.run(close, cls, raw, rolls, **kw)
         print("\n" + name, "| average exposure", round(w.abs().sum(axis=1)[IS].mean(), 2), "| trades a day", round((w.diff().abs() > 1e-6).sum(axis=1)[IS].mean(), 1), "| turnover a year", round(w.diff().abs().sum(axis=1)[IS].mean() * 261, 1))
         for n, per in P.items():

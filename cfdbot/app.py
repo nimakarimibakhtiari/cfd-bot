@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 from . import config, journal, prices, news
-from .risk import Rails, account_state, bad_markets, cap, next_positions, reduce_only
+from .risk import Rails, account_state, bad_markets, cap, core_holding, next_positions, reduce_only
 from .strategy import targets
 
 
@@ -15,7 +15,7 @@ def make_broker(c):
 
 
 def usable(c):
-    return {m: v for m, v in c["markets"].items() if c["bot"]["mode"] == "paper" or (v.get("epic") and v.get("gbp_per_point"))}
+    return {m: v for m, v in c["markets"].items() if c["bot"]["mode"] == "paper" or ((v.get("epic") or v.get("contracts")) and v.get("gbp_per_point"))}
 
 
 def plan(c, close, today=None):
@@ -32,6 +32,16 @@ def plan(c, close, today=None):
                   "price": float(close[m].dropna().iloc[-1]) if close[m].notna().any() else None,
                   **{k: None if why else round(float(v[m].iloc[-1]), 2) for k, v in d["signals"].items()}, "forecast": round(float(d["forecast"][m].iloc[-1]), 2)}
     return out, rails
+
+
+def expiring(c, today=None):
+    """Markets that need a new contract added to config.toml: market -> days until the last listed one expires."""
+    today, out = pd.Timestamp(today or journal.now().date()), {}
+    for m, v in usable(c).items():
+        last = v["contracts"][-1]["expiry_date"] if v.get("contracts") else v.get("expiry_date")
+        if last and (pd.Timestamp(last) - today).days <= 14:
+            out[m] = (pd.Timestamp(last) - today).days
+    return out
 
 
 def run_day(c, broker=None, today=None):
@@ -59,8 +69,12 @@ def run_day(c, broker=None, today=None):
         else:
             want = np.array([p[m]["target"] for m in ms]) * reading
             unit = np.nan_to_num([p[m]["unit"] for m in ms])
-            new = next_positions(want, cur, unit, rails)
+            new = next_positions(want, cur, unit, rails, core_holding(ms, good, rails))
             new = cap(np.where(good, new, cur), rails)           # leave a market alone when its data is bad
+            if c["bot"]["mode"] == "ig-demo":                    # nothing new in a contract about to expire
+                left = expiring(c, today)
+                soon = np.array([left.get(m, 99) <= config.ROLL_DAYS for m in ms])
+                new = np.where(soon, reduce_only(new, cur), new)
             if state == "reduce_only":
                 new = reduce_only(new, cur)
     except Exception as e:
@@ -70,7 +84,8 @@ def run_day(c, broker=None, today=None):
     # shrink positions before growing others, so exposure never spikes in between
     for i in sorted(range(len(ms)), key=lambda i: abs(new[i]) - abs(cur[i])):
         m = ms[i]
-        if abs(new[i] - cur[i]) < 1e-6 or not p[m]["price"]:
+        roll = getattr(broker, "needs_roll", lambda m: False)(m)
+        if (abs(new[i] - cur[i]) < 1e-6 and not roll) or not p[m]["price"]:
             continue
         try:
             r = broker.set_position(m, float(new[i]), p[m]["price"], p[m]["volatility"])
@@ -86,7 +101,7 @@ def run_day(c, broker=None, today=None):
     equity = broker.account()[0]
     journal.write("day", day=day, broker=broker.name, equity=equity, peak=peak, state=state, news_multiplier=reading, exposure=float(np.abs(new).sum()),
                   positions={m: float(x) for m, x in zip(ms, new) if x}, signals={m: p[m]["forecast"] for m in ms if p[m]["usable"]}, prices={m: p[m]["price"] for m in ms})
-    return {"result": state, "day": day, "equity": round(equity, 2), "exposure": round(float(np.abs(new).sum()), 2), "orders": orders, "skipped": {m: p[m]["problem"] for m in ms if not p[m]["usable"]}}
+    return {"result": state, "day": day, "equity": round(equity, 2), "exposure": round(float(np.abs(new).sum()), 2), "orders": orders, "add_next_contract": expiring(c, today), "skipped": {m: p[m]["problem"] for m in ms if not p[m]["usable"]}}
 
 
 def scoreboard():

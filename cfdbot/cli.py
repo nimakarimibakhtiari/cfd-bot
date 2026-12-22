@@ -26,7 +26,7 @@ def main(argv=None):
         p, _ = app.plan(c, prices.load(list(app.usable(c))).dropna(how="all"))
         print(pd.DataFrame(p).T[["trend", "skew", "forecast", "target", "problem"]].to_string())
     elif x.cmd == "status":
-        show({"halted": journal.halted(), **app.scoreboard()})
+        show({"halted": journal.halted(), "add_next_contract": app.expiring(c), **app.scoreboard()})
     elif x.cmd == "report":
         print(report.build())
     elif x.cmd == "news":
@@ -41,13 +41,13 @@ def main(argv=None):
         prices.merge(pd.read_csv(x.text, index_col=0, parse_dates=True))
     else:
         from .broker_ig import IGDemo
-        ms = {k: v for k, v in c["markets"].items() if v.get("epic")}
+        ms = {k: v for k, v in c["markets"].items() if v.get("epic") or v.get("contracts")}
         ig = IGDemo(ms)
         if x.cmd == "find":
             show(ig.search(x.text))
         elif x.cmd == "check":
             for k, v in ms.items():
-                d = ig.details(v["epic"])
+                d = ig.details((ig.active[k] or v["contracts"][-1])["epic"])
                 i = d["instrument"]
                 show({k: {"name": i["name"], "expiry": i["expiry"], "contractSize": i.get("contractSize"), "valueOfOnePip": i.get("valueOfOnePip"), "onePipMeans": i.get("onePipMeans"),
                           "currencies": [z["code"] for z in i.get("currencies") or []], "minDealSize": d["dealingRules"]["minDealSize"], "your_gbp_per_point": v.get("gbp_per_point")}})

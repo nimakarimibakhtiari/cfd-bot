@@ -20,7 +20,7 @@ class FakeIG:
         p = url.split("/gateway/deal")[-1] if "/gateway" in url else url.split(":", 2)[-1].split("/", 1)[-1]
         p = "/" + p.lstrip("/")
         if p == "/accounts": return Reply({"accounts": [{"preferred": True, "balance": {"balance": 10000, "profitLoss": 0}}]})
-        if p == "/positions": return Reply({"positions": [{"market": {"epic": e, "expiry": "MAR-27"}, "position": {"dealId": i, "direction": d, "size": z}} for i, (e, d, z) in s.pos.items()]})
+        if p == "/positions": return Reply({"positions": [{"market": {"epic": e, "expiry": "-"}, "position": {"dealId": i, "direction": d, "size": z}} for i, (e, d, z) in s.pos.items()]})
         if p.startswith("/markets/"): return Reply({"dealingRules": {"minDealSize": {"value": 0.1}}})
         if p.startswith("/confirms"): return Reply({"dealStatus": s.status, "reason": "x"})
         if p.startswith("/prices"): return Reply({"prices": [{"snapshotTime": "2026/12/18 00:00:00", "closePrice": {"bid": 149.0, "ask": 151.0}}]})
@@ -134,3 +134,29 @@ def test_connector_over_the_real_protocol(close):
             assert "halted" in str((await s.call_tool("run_paper_day", {})).content).lower()
     asyncio.run(go())
     assert journal.halted()
+
+
+ROLL = {"GOLD": {"class": "metal", "gbp_per_point": 1.0, "contracts": [{"epic": "G1", "expiry": "MAR-27", "expiry_date": "2027-03-19"}, {"epic": "G2", "expiry": "JUN-27", "expiry_date": "2027-06-18"}]}}
+
+
+def test_contracts_roll_by_themselves():
+    from datetime import date
+    f = FakeIG()
+    def at(d, status="ACCEPTED"):
+        f.status = status
+        b = IGDemo(ROLL, http=f, pause=0, today=d); b.mark({"GOLD": 2000.0}, str(d)); return b
+    b = at(date(2027, 3, 1)); b.set_position("GOLD", 0.2, 2000.0, 0.15)
+    assert [p[0] for p in f.pos.values()] == ["G1"] and not b.needs_roll("GOLD")
+    b = at(date(2027, 3, 15)); assert b.needs_roll("GOLD")
+    b.set_position("GOLD", 0.2, 2000.0, 0.15)
+    assert [p[0] for p in f.pos.values()] == ["G2"] and b.weights()["GOLD"] == pytest.approx(0.2, abs=0.0021)
+    b = at(date(2027, 6, 15)); b.set_position("GOLD", 0.2, 2000.0, 0.15)
+    assert not f.pos                                                                # nothing left to roll into: go flat, open nothing
+
+
+def test_failed_roll_never_doubles_up():
+    from datetime import date
+    f = FakeIG(); f.pos["D"] = ("G1", "BUY", 1.0); f.status = "REJECTED"
+    b = IGDemo(ROLL, http=f, pause=0, today=date(2027, 3, 16)); b.mark({"GOLD": 2000.0}, "x")
+    assert b.set_position("GOLD", 0.2, 2000.0, 0.15)["status"] == "problem"
+    assert all(k == "DELETE" for k, _ in f.log)                                     # no new position was opened

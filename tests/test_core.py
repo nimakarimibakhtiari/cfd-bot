@@ -1,7 +1,7 @@
 import json
 import numpy as np, pandas as pd, pytest
 from cfdbot import app, config, journal, prices, backtest
-from cfdbot.risk import Rails, account_state, bad_markets, cap, reduce_only
+from cfdbot.risk import Rails, account_state, bad_markets, cap, core_holding, next_positions, reduce_only
 from cfdbot.strategy import targets
 from cfdbot.broker_paper import Paper
 
@@ -34,6 +34,25 @@ def test_rails():
     assert account_state(85, 100, 86, R) == "halt"
     assert account_state(float("nan"), 100, 100, R) == account_state(-5, 100, 100, R) == "halt"
     assert list(reduce_only([0.5, -0.1, 0.1], [0.2, 0.2, 0.2])) == [0.2, 0.0, 0.1]
+
+
+def test_core_holding_and_minimum_trade():
+    ms, unit = ["US500", "GOLD"], np.array([0.05, 0.05])
+    core = core_holding(ms, [True, True], R)
+    n = next_positions([0.0, 0.0], [0.0, 0.0], unit, R, core)
+    assert list(n) == [0.15, 0.0]                                              # no trend signal: just the core
+    assert next_positions([-0.3, 0.0], n, unit, R, core)[0] < 0                # a strong down-trend outweighs it
+    assert next_positions([0.0, 0.056], [0.15, 0.04], unit, R, core)[1] == 0.04    # 0.6% change: skipped
+    assert next_positions([0.0, 0.0], [0.15, 0.004], unit, R, core)[1] == 0    # closing is never skipped
+    assert not core_holding(ms, [False, True], R).any()
+    assert np.abs(next_positions([9, 9], [0, 0], unit, R, core)).sum() <= 1.5
+
+
+def test_expiry_warning(home):
+    f = home / "config.toml"
+    f.write_text(f.read_text().replace("[markets.GOLD]", '[markets.GOLD]\nexpiry_date = "2027-03-19"'))
+    c = config.load()
+    assert app.expiring(c, "2027-01-01") == {} and app.expiring(c, "2027-03-12") == {"GOLD": 7}
 
 
 def test_bad_data_is_spotted(close):

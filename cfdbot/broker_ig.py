@@ -3,6 +3,7 @@
 Each market needs an 'epic' (IG's name for it), 'expiry' and 'gbp_per_point' in config.toml. Use 'cfdbot find "gold"'
 to look them up. Set 'price_epic' to the undated market, because dated contracts have too little history for the signals. Use 'cfdbot check' and compare gbp_per_point against the deal ticket on IG's site before relying on it."""
 import json, math, time
+from datetime import date
 import pandas as pd
 import requests
 from . import config
@@ -13,10 +14,11 @@ HOST = "https://demo-api.ig.com/gateway/deal"
 class IGDemo:
     name = "ig-demo"
 
-    def __init__(self, markets, host=HOST, http=None, pause=1.1):
+    def __init__(self, markets, host=HOST, http=None, pause=1.1, today=None):
         if host != HOST and not host.startswith("http://127.0.0.1:"):
             raise RuntimeError("Only IG's demo server is allowed.")
         self.m, self.host, self.pause = markets, host, pause
+        self.active = {k: config.active_contract(v, today or date.today()) for k, v in markets.items()}
         self.f = config.STATE / "ig_demo.json"
         self.s = json.loads(self.f.read_text()) if self.f.exists() else {}
         self.h = http or requests.Session()
@@ -50,7 +52,7 @@ class IGDemo:
         return self.call("GET", f"/markets/{epic}", "3")
 
     def history(self, market, days):
-        x = self.call("GET", f"/prices/{self.m[market].get('price_epic') or self.m[market]['epic']}/DAY/{days}", "2")["prices"]
+        x = self.call("GET", f"/prices/{self.m[market].get('price_epic') or self.active[market]['epic']}/DAY/{days}", "2")["prices"]
         mid = {}
         for p in x:
             b, a = p["closePrice"].get("bid"), p["closePrice"].get("ask")
@@ -78,13 +80,18 @@ class IGDemo:
     def positions(self):
         if self._pos is None:
             self._pos = {}
-            back = {v["epic"]: k for k, v in self.m.items() if v.get("epic")}
+            back = {e: k for k, v in self.m.items() for e in [v.get("epic")] + [x["epic"] for x in v.get("contracts", [])] if e}
             for x in self.call("GET", "/positions", "2")["positions"]:
                 m = back.get(x["market"]["epic"])
                 if m:                                            # positions the bot does not know about are left alone
                     sign = 1 if x["position"]["direction"] == "BUY" else -1
-                    self._pos.setdefault(m, []).append({"id": x["position"]["dealId"], "size": sign * float(x["position"]["size"]), "expiry": x["market"]["expiry"]})
+                    self._pos.setdefault(m, []).append({"id": x["position"]["dealId"], "size": sign * float(x["position"]["size"]), "epic": x["market"]["epic"]})
         return self._pos
+
+    def needs_roll(self, m):
+        """True when a position sits in a contract other than the active one."""
+        a = self.active.get(m)
+        return bool(a) and any(p["epic"] != a["epic"] for p in self.positions().get(m, []))
 
     def weights(self):
         out = {}
@@ -104,32 +111,43 @@ class IGDemo:
                 time.sleep(self.pause)
         return "UNKNOWN", "no confirmation"
 
+    def close(self, p, size):
+        ref = self.call("DELETE", "/positions/otc", "1", {"dealId": p["id"], "epic": None, "expiry": None, "direction": "SELL" if p["size"] > 0 else "BUY", "size": size,
+                                                          "level": None, "orderType": "MARKET", "quoteId": None, "timeInForce": None})["dealReference"]
+        return self.confirm(ref)
+
     def set_position(self, m, weight, price, vol):
         k = self.m[m]
         price, sign = self.quote(m, price)
         want = sign * weight * self.s["equity"] / (price * k["gbp_per_point"])
         want = math.copysign(math.floor(abs(want) * 100 + 1e-9) / 100, want)        # round towards zero
-        have = self.positions().get(m, [])
+        now_in, done = self.active[m], []
+        every = self.positions().get(m, [])
+        have = [p for p in every if now_in and p["epic"] == now_in["epic"]]
+        for p in (p for p in every if p not in have):            # roll: leave old contracts first, then rebuild in the new one
+            done.append(self.close(p, abs(p["size"])))
+            if done[-1][0] != "ACCEPTED":                        # never hold both contracts by accident
+                self._pos = None
+                return {"status": "problem", "detail": done}
+        if not now_in:
+            want = 0.0
         cur = sum(p["size"] for p in have)
-        done = []
         # close first: everything if flipping or going flat, otherwise just the excess
         cut = abs(cur) if want * cur <= 0 else max(0.0, abs(cur) - abs(want))
         for p in have:
             q = round(min(abs(p["size"]), cut), 2)
             if q <= 0:
                 continue
-            ref = self.call("DELETE", "/positions/otc", "1", {"dealId": p["id"], "epic": None, "expiry": None, "direction": "SELL" if p["size"] > 0 else "BUY", "size": q,
-                                                              "level": None, "orderType": "MARKET", "quoteId": None, "timeInForce": None})["dealReference"]
-            done.append(self.confirm(ref))
+            done.append(self.close(p, q))
             cut -= q
             cur -= math.copysign(q, p["size"])
         add = round(want - cur, 2)
         if abs(add) >= 0.01 and (want * add > 0):
-            low = float(self.details(k["epic"])["dealingRules"]["minDealSize"]["value"])
+            low = float(self.details(now_in["epic"])["dealingRules"]["minDealSize"]["value"])
             if abs(add) < low:
                 done.append(("SKIPPED", f"smaller than IG's minimum of {low}"))
             else:
-                ref = self.call("POST", "/positions/otc", "2", {"epic": k["epic"], "expiry": k.get("expiry", "-"), "direction": "BUY" if add > 0 else "SELL", "size": abs(add),
+                ref = self.call("POST", "/positions/otc", "2", {"epic": now_in["epic"], "expiry": now_in["expiry"], "direction": "BUY" if add > 0 else "SELL", "size": abs(add),
                     "orderType": "MARKET", "currencyCode": k.get("currency", "GBP"), "forceOpen": True, "guaranteedStop": False, "level": None, "limitDistance": None, "limitLevel": None,
                     "quoteId": None, "stopLevel": None, "stopDistance": round(price * vol / 16 * 8, 1)})["dealReference"]   # emergency stop: 8 normal days away
                 done.append(self.confirm(ref))

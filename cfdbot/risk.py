@@ -12,6 +12,8 @@ class Rails:
     max_drawdown: float = 0.15    # from the peak: close everything and halt
     max_stale_days: int = 5       # refuse to trade on older prices
     max_move: float = 0.25        # a bigger one-day move is treated as a data error
+    sp500_core: float = 0.15      # steady US500 holding, on top of the trend trades and inside max_gross
+    min_trade: float = 0.01       # skip changes smaller than this share of the account
 
 
 def cap(w, rails):
@@ -20,14 +22,22 @@ def cap(w, rails):
     return w * min(1.0, rails.max_gross / g) if g > 0 else w
 
 
-def next_positions(target, current, unit, rails):
-    """Cap the target first, aiming a little under the limit, then trade towards it. Capping only at the end would
-    nudge every position every day and hand the profit to the broker in spread."""
+def core_holding(markets, usable, rails):
+    """The steady S&P 500 holding, as a vector. Zero when that market is missing or its data is bad."""
+    return np.array([rails.sp500_core if m == "US500" and ok else 0.0 for m, ok in zip(markets, usable)])
+
+
+def next_positions(target, current, unit, rails, core=0.0):
+    """Trend trades move around the core holding. The target is capped first, a little under the limit, because capping
+    only at the end would nudge every position every day and hand the profit to the broker in spread."""
     target, current, unit = (np.nan_to_num(np.asarray(x, float)) for x in (target, current, unit))
+    core = np.broadcast_to(np.asarray(core, float), target.shape)
     aim = np.clip(target, -rails.max_market, rails.max_market)
-    g = np.abs(aim).sum()
-    k = min(1.0, 0.93 * rails.max_gross / g) if g > 0 else 1.0
-    return cap(rebalance(aim * k, current, unit * k), rails)
+    g, room = np.abs(aim).sum(), rails.max_gross - np.abs(core).sum()
+    k = min(1.0, 0.93 * room / g) if g > 0 else 1.0
+    new = rebalance(aim * k, current - core, unit * k) + core
+    small = (np.abs(new - current) < rails.min_trade) & (new * current > 0)
+    return cap(np.where(small, current, new), rails)
 
 
 def account_state(equity, peak, previous, rails):

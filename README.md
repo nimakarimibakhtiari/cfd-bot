@@ -10,23 +10,32 @@ Simulated with the same code that runs the bot, after estimated spreads, slippag
 
 | Period | Return a year | Worst fall | Months up | Trades won |
 |---|---|---|---|---|
-| 1980–1999 | 6.7% | -17% | 64% | 26% |
-| 2000–2020 (design period) | 5.7% | -15% | 60% | 23% |
-| 2021–Mar 2024 | 5.9% | -13% | 64% | 20% |
+| 1980–1999 | 7.5% | -18% | 63% | 25% |
+| 2000–2020 (design period) | 6.0% | -14% | 64% | 22% |
+| 2021–Mar 2024 | 7.7% | -11% | 62% | 22% |
+| **Apr 2024–Jun 2026** (second data source, 20 markets) | **1.9%** | **-17%** | | |
 
-- 22 of the 25 years from 2000 to March 2024 were up. The worst was 2018, at -7.1%.
-- It wins about 1 trade in 4. The average win is about 7 times the average loss.
-- With costs doubled, 2021–Mar 2024 falls to 5.1% a year.
-- **Newer data was bad.** A related version of the strategy, tested on currencies and oil only, lost about 8% a year from April 2024 to December 2026.
-- The drawdown limit would have halted the bot in September 2008.
+- **Expect less than the first three rows.** The newest period made 1.9% a year, all of it from the S&P 500 holding. The trend trades alone lost slightly (-0.7% a year). A hedge fund trend index made 1.2%, and S&P 500 futures 17%.
+- The second source also gives lower numbers for earlier years: 5.3% for 2012–2020 and 4.0% for 2021–Mar 2024, on 20 markets instead of 30.
+- 23 of the 25 years from 2000 to March 2024 were up. The worst was 2018, at -7.7%.
+- It wins fewer than 1 trade in 4. The average win is about 9 times the average loss.
+- If the future edge is half the past one, there is about a 1 in 3 chance of a losing year, and about a 1 in 5 chance of hitting the 15% halt within three years.
+
+### What the strategy is
+
+Trend trades in 30 markets, plus a steady 15% holding in the S&P 500. Changes smaller than 1% of the account are skipped, which cuts trading from about 10 orders a day to under 2.
 
 ### Tried and left out
 
 | Idea | What happened |
 |---|---|
 | Copying big futures speculators (CFTC) | Lost money in all four periods from 1988 to 2024 |
-| Betting against them | Helped older data, hurt the newest |
+| Betting against them | Better in older data, slightly worse in the newest |
+| Carry (being paid to hold a market) | Better before 2024, worse in the newest data |
 | Trading less often (wider bands) | Better on familiar years, worse on 1980–1991 |
+| Mixed core of shares, bonds and gold | No clear gain over the S&P 500 alone |
+| Faster trend, 2-year trend, less size in wild markets | No clear gain |
+| Stock picking on value, quality, growth and momentum | 3.8% a year after fees in 2021–2026, against 9.7% for the S&P 500 |
 | Copying US politicians after disclosure | No statistically reliable edge, 2014–2018 |
 | Cutting size on bad news | No reliable gain |
 | Machine learning | Best in design, lost money afterwards |
@@ -52,13 +61,15 @@ Fill in `.env` for the parts you use. Never commit it or paste keys into a chat.
 
 ## Run it
 
-1. **Prices.** Fill in `epic`, `price_epic`, `expiry` and `gbp_per_point` for each market in `config.toml`:
+1. **Prices.** Fill in `price_epic`, `contracts` and `gbp_per_point` for each market in `config.toml`:
    ```toml
    [markets.GOLD]
    class = "metal"
-   epic = "..."            # dated contract to trade: cfdbot find "gold"
-   price_epic = "..."      # undated market, used for price history
-   expiry = "MAR-27"
+   price_epic = "..."      # undated market, used for price history: cfdbot find "gold"
+   contracts = [           # dated contracts to trade, in date order
+     {epic = "...", expiry = "MAR-27", expiry_date = "2027-03-19"},
+     {epic = "...", expiry = "JUN-27", expiry_date = "2027-06-18"},
+   ]
    gbp_per_point = 1.0     # pounds gained when IG's quoted price rises by 1, for 1 contract
    ```
    Run `cfdbot check` and compare with the deal ticket on IG's site. A wrong `gbp_per_point` means wrong position sizes. Then run `cfdbot backfill`. IG allows 10,000 price points a week, so 30 markets take two weekly runs.
@@ -74,9 +85,9 @@ Fill in `.env` for the parts you use. Never commit it or paste keys into a chat.
 `cfdbot signals`, `status` and `report` show what it is doing.
 
 ### Jobs only you can do
-- **Rolling contracts.** The bot does not roll dated contracts. Before each expiry, close the old position and update `epic` and `expiry`.
+- **Adding new contracts.** The bot moves to the next listed contract 5 days before expiry. When the last one is within 14 days, `cfdbot status` shows it under `add_next_contract`. With nothing to move to, it closes the position.
 - **Restarting after a halt.** Find out why it stopped, then run `cfdbot resume`.
-- **Small accounts.** Many positions are only 2–5% of the account. Ones below IG's minimum size are skipped, so a small account will not match the results above.
+- **Checking the account is big enough.** Positions below IG's minimum size are skipped. In simulation the bot coped when the smallest trade was up to 5% of the account (12 markets held, 5.1% a year). At 10% it held 4 markets and made 2.9%. At 20% it barely worked. So if IG's smallest trade in a market is worth £1,000, you would want about £20,000.
 
 ## Connect it to Claude
 
@@ -113,6 +124,10 @@ Set in `config.toml` and applied after the strategy, whatever it wants:
 ```bash
 git clone --depth 1 https://github.com/robcarver17/pysystemtrade.git
 python research/calibrate.py pysystemtrade/data/futures
+
+git clone --depth 1 https://github.com/AJYS-Arc/futures_trend_following.git
+pip install pyarrow
+python research/fresh_exam.py futures_trend_following
 ```
 
 ## Not proven yet
