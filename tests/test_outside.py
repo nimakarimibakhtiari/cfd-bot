@@ -295,3 +295,11 @@ def test_a_missing_next_contract_never_freezes_the_price():
         seen.append((d - c.index[-1]).days)
         assert np.allclose(c.pct_change().dropna(), truth[c.index].pct_change().dropna())
     assert prices.contracts()["GOLD"] == "GC=F" and max(seen) <= 6 and seen[-1] == 0
+
+
+def test_connector_explains_a_missing_key(monkeypatch):
+    monkeypatch.delenv("PERPLEXITY_API_KEY")
+    from mcp.server.mcpserver.exceptions import ToolError
+    from cfdbot import mcp_server
+    with pytest.raises(ToolError, match="PERPLEXITY_API_KEY is not set"):
+        mcp_server.web_research("x")

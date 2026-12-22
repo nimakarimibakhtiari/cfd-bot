@@ -68,6 +68,26 @@ Trend trades in 30 markets, plus a steady 15% holding in the S&P 500. Changes sm
 | Copying US politicians after disclosure | No statistically reliable edge, 2014–2018 |
 | Cutting size on bad news | No reliable gain |
 | Machine learning | Best in design, lost money afterwards |
+| 32 more changes on top of 1.4: other signals, speeds, weights, filters, 54 markets, caps on dollar bets, a VIX futures trade, calendar effects | None passed the rule set in advance |
+
+**Settings do not matter much.** 120 versions with every setting scrambled at once gave a Sharpe ratio (return per unit of risk) between 0.90 and 1.14 over 1980–Mar 2024, typically 1.02. This means the result is not a lucky setting. It does not mean the future will match the past.
+
+**One idea to watch.** Holding government bonds for the last five trading days of each month helped in 2000–2020 and Apr 2024–Jun 2026, but not in 1980–1999 or 2021–Mar 2024. It is not in the bot.
+
+**Replay of the real daily job.** 1,510 weekdays from July 2020 to June 2026, using real contract prices for 20 markets, ran with no errors and no halts. Its daily results matched the backtest closely (correlation 0.98–0.99). It earned about 1.2 to 1.6 points a year more than the backtest, partly because the backtest charges for more contract changes, so expect the lower figure.
+
+## What to expect from paper trading
+
+Simulated from 1980–Mar 2024 results.
+
+| After | Normal range if the edge is as good as the past | Chance of being down | If there is no edge at all |
+|---|---|---|---|
+| 3 months | -4% to +8% | 29% | -6% to +6% |
+| 6 months | -5% to +12% | 23% | -8% to +8% |
+| 12 months | -5% to +20% | 16% | -12% to +12% |
+| 24 months | -3% to +35% | 9% | -16% to +17% |
+
+The ranges overlap a lot, so a few good or bad months prove nothing. A loss of more than 5% after 12 months, or more than 3% after 24, is a reason to doubt the bot.
 
 ## Set up
 
@@ -139,6 +159,8 @@ In the Claude desktop app's MCP settings file:
 ```json
 {"mcpServers": {"cfd-bot": {"command": "/path/to/cfd-bot/.venv/bin/cfdbot-mcp"}}}
 ```
+
+On Windows the command is `C:\\path\\to\\cfd-bot\\.venv\\Scripts\\cfdbot-mcp.exe` (double every backslash).
 
 | Tool | What it does |
 |---|---|
