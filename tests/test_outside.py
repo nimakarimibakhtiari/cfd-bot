@@ -275,3 +275,23 @@ def test_funds_reporting_in_thousands_and_funds_gone_quiet():
         if "submissions" in url: return Reply({"name": "Scion Asset Management, LLC", "filings": {"recent": {"accessionNumber": ["1-1", "2-2"], "form": ["13F-HR"] * 2, "filingDate": ["2025-11-03"] * 2, "reportDate": ["2025-09-30"] * 2}}})
         return Reply({"directory": {"item": [{"name": "t.xml"}]}}) if url.endswith("index.json") else Reply(t)
     assert filings.fund_moves("scion", get=get)["warning"].startswith("NO RECENT FILING")
+
+
+def test_a_missing_next_contract_never_freezes_the_price():
+    days = pd.bdate_range("2025-01-02", "2027-04-30", tz="America/New_York")
+    base = np.linspace(100, 120, len(days)) * (1 + 0.01 * np.sin(np.arange(len(days))))
+    truth, today = pd.Series(base, days.tz_localize(None)), [None]
+    def get(url, params, headers):                                            # the April contract never appears, and February ends on 25 January
+        code = url.rsplit("/", 1)[1].split(".")[0]
+        if code not in ("GCG27", "GC=F"): raise RuntimeError("no answer")
+        stop = min(pd.Timestamp(today[0]), pd.Timestamp("2027-01-25")) if code == "GCG27" else pd.Timestamp(today[0])
+        n = (days.tz_localize(None) <= stop).sum()
+        return yahoo(days[:n], base[:n] * (1.0 if code == "GCG27" else 0.9))
+    seen = []
+    for d in pd.bdate_range("2026-12-21", "2027-02-12"):
+        today[0] = d
+        prices.from_yahoo(["GOLD"], get, 0, pd.Timestamp(f"{d.date()} 23:00", tz="UTC"))
+        c = prices.load(["GOLD"]).GOLD.dropna()
+        seen.append((d - c.index[-1]).days)
+        assert np.allclose(c.pct_change().dropna(), truth[c.index].pct_change().dropna())
+    assert prices.contracts()["GOLD"] == "GC=F" and max(seen) <= 6 and seen[-1] == 0

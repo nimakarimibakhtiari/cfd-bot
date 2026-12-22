@@ -68,41 +68,56 @@ def contracts():
 def join(old, new, since):
     """Keep the old history up to `since`, scaled so both contracts agree on that day, then follow the new one. The contract change itself is not a price move."""
     old = old.dropna()
-    return pd.concat([old[:since] * (new[since] / old[since]), new[new.index > since]])
+    k = new[since] / old[since] if since in new.index and since in old.index else 1.0       # already joined: the scale is right
+    return pd.concat([old[:since] * k, new[new.index > since]])
 
 
 def from_yahoo(markets, get=web.get, pause=0.5, now=None):
-    """Two years of closes per market. Commodities follow one contract at a time and are joined properly when it changes."""
+    """Two years of closes per market. Commodities follow one contract at a time and are joined properly when it changes.
+    If the next contract is missing, the current one is kept. If that has ended too, Yahoo's joined-up series takes over, so a price never freezes."""
     now, got, failed, used = pd.Timestamp(now or journal.now()), {}, {}, sources()
     table = load(list(markets)) if path().exists() else pd.DataFrame(columns=list(markets))
+    today = now.tz_convert("America/New_York").tz_localize(None).normalize()
+
+    def closes(symbol):
+        time.sleep(pause)
+        return finished(fetch(symbol, get, "2y"), now)
+
     for m in markets:
         if m not in YAHOO:
             failed[m] = "not on Yahoo"
             continue
         try:
-            s, sym, (was, since) = None, YAHOO[m], used.get(m, [None, None])
-            following = bool(was) and "=" not in was and m in COMMODITIES and table[m].notna().any()
-            if m in COMMODITIES:
-                sym = contract_pair(m, now.date())[0]
+            if m not in COMMODITIES:
+                got[m], used[m] = closes(YAHOO[m]), [YAHOO[m], None]
+                continue
+            nearest, (was, since), old = contract_pair(m, now.date())[0], used.get(m, [None, None]), table[m].dropna()
+            following = bool(was) and "=" not in was and len(old) > 0 or bool(since)
+            error = None
+            for sym in dict.fromkeys([nearest, was or nearest, YAHOO[m]]):
                 try:
-                    s = finished(fetch(sym, get, "2y"), now)
-                except Exception:
-                    if following:                                # a hiccup: keep the history and try again tomorrow
-                        raise
-                time.sleep(pause)
-            if following and sym != was:
-                both = table[m].dropna().index.intersection(s.index)
-                since = str(both[-1].date()) if len(both) else None
-            if following and since and pd.Timestamp(since) in s.index:
-                s = join(table[m], s, pd.Timestamp(since))
-            elif s is None or len(s) < 340:                      # too new, or missing: use Yahoo's joined-up series for now
-                sym, since, s = YAHOO[m], None, finished(fetch(YAHOO[m], get, "2y"), now)
+                    s = closes(sym)
+                except Exception as e:
+                    error = error or e
+                    continue
+                if not following:
+                    if sym == YAHOO[m] or len(s) >= 340:          # a contract that is too new waits, and the joined-up series is used
+                        got[m], used[m] = s, [sym, None]
+                        break
+                    continue
+                if (today - s.index[-1]).days > 5 or (sym == YAHOO[m] != was and (today - old.index[-1]).days <= 3):
+                    continue                                     # an ended contract, or just a hiccup: try again tomorrow
+                if sym != was:
+                    both = old.index.intersection(s.index)
+                    if not len(both):
+                        continue
+                    since = str(both[-1].date())
+                got[m], used[m] = join(old, s, pd.Timestamp(since)) if since else s, [sym, since]
+                break
             else:
-                since = None
-            got[m], used[m] = s, [sym, since]
+                raise error or RuntimeError("no usable contract")
         except Exception as e:
             failed[m] = f"{type(e).__name__}: {e}"[:120]
-        time.sleep(pause)
     if got:
         if path().exists():
             pd.read_csv(path(), index_col=0, parse_dates=True).drop(columns=[m for m in got if m in COMMODITIES], errors="ignore").to_csv(path())
