@@ -378,3 +378,15 @@ def test_companions_read_jobs_prices_and_bitcoin():
     assert [reading(1, -0.3), reading(1, 0.3), reading(-1, -0.3)] == ["step out", "hold", "hold"]
     assert 0 < companions.bitcoin(get(1, 0.9), now)["hold_pct_of_account"] <= 10 and companions.bitcoin(get(1, -0.9), now)["hold_pct_of_account"] == 0
     assert "error" in companions.check(get(1, 0.3), pd.Timestamp("2027-06-01", tz="UTC"))["index_fund"]                 # old jobs data gives no reading
+
+
+def test_gas_pays_a_holding_fee_and_others_pay_to_roll():
+    from cfdbot.broker_paper import Paper
+    b = Paper({"NATGAS": "energy", "GOLD": "metal"})
+    b.mark({}, "2026-03-20")
+    for m in ("NATGAS", "GOLD"):
+        b.set_position(m, 0.5, 100.0, 0.2)
+    cash = b.account()[0]
+    b.mark({"NATGAS": 100.0, "GOLD": 100.0}, "2026-04-19", contracts={"NATGAS": "NGK26.NYM", "GOLD": "GC=F"})               # 30 nights, across a quarter end
+    paid = cash - b.account()[0]
+    assert paid == pytest.approx(5000 * 0.03 * 30 / 365 + 5000 * 2 * b.side("GOLD"), rel=0.01)

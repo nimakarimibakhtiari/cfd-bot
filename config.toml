@@ -83,7 +83,7 @@ class = "metal"
 [markets.USCRUDE]
 class = "energy"
 
-[markets.NATGAS]
+[markets.NATGAS]              # use IG's undated contract here: the dated one is far dearer to roll
 class = "energy"
 
 [markets.CORN]

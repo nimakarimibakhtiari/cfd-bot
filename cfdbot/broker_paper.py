@@ -1,7 +1,8 @@
-"""Pretend broker. Fills at the latest close plus half the spread and slippage, and pays a roll cost each quarter."""
+"""Pretend broker. Fills at the latest close plus half the spread and slippage, and pays for every contract change or holding fee."""
 import json
+from datetime import date
 from . import config
-from .backtest import SPREAD_BP, SLIP_BP
+from .backtest import HOLD_FEE, side_cost
 
 
 class Paper:
@@ -18,7 +19,7 @@ class Paper:
         tmp.replace(self.f)
 
     def side(self, m):
-        return (SPREAD_BP[self.cls[m]] / 2 + SLIP_BP) / 1e4
+        return side_cost(m, self.cls[m])
 
     def mark(self, price, day, close=None, contracts=None):
         """Move open positions to the new prices. price: market -> close. With close (the price table), gains are measured inside today's
@@ -41,7 +42,10 @@ class Paper:
             else:
                 rolled = bool(self.s["marked"]) and quarter(day) != quarter(self.s["marked"])
             p["contract"] = now_in
-            if rolled:
+            if m in HOLD_FEE:
+                nights = (date.fromisoformat(day) - date.fromisoformat(self.s["marked"])).days if self.s["marked"] else 0
+                self.s["cash"] -= abs(p["gbp"]) * HOLD_FEE[m] * nights / 365
+            elif rolled:
                 self.s["cash"] -= abs(p["gbp"]) * 2 * self.side(m)
         self.s["peak"], self.s["marked"] = max(self.s["peak"], self.s["cash"]), day
         self.save()
