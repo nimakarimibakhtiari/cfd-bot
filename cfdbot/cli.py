@@ -1,8 +1,8 @@
 import argparse, json, sys
 import pandas as pd
-from . import app, config, journal, news, prices, report
+from . import app, config, filings, journal, news, prices, report
 
-HELP = {"run": "do today's cycle", "signals": "show what the strategy wants", "status": "account and scoreboard", "report": "write state/report.html", "news": "ask Grok for today's news", "log-news": "record a news reading from a JSON file",
+HELP = {"run": "do today's cycle", "signals": "show what the strategy wants", "status": "account and scoreboard", "report": "write state/report.html", "news": "ask Grok for today's news", "watch": "scan the 2,000 X accounts on the watchlist, up to the daily budget", "politicians": "show new trades and holdings reported by US and UK politicians", "log-news": "record a news reading from a JSON file",
         "find": "search IG's markets by name", "check": "show IG's details for the markets in config.toml", "backfill": "download price history from IG demo", "update": "download the latest prices (Yahoo in paper mode, IG in ig-demo mode)",
         "import": "load prices from a CSV file", "halt": "stop trading", "resume": "allow trading again after a halt"}
 
@@ -31,9 +31,13 @@ def main(argv=None):
         print(report.build())
     elif x.cmd == "news":
         show(news.read_now())
+    elif x.cmd == "watch":
+        show(news.scan_watchlist())
+    elif x.cmd == "politicians":
+        show(filings.politician_watch())
     elif x.cmd == "log-news":
         j = json.loads(open(x.text, encoding="utf8").read())
-        show(news.log_reading(j, j.get("source", "file")))
+        show(news.log_reading(j, j.get("source", "file"), "watch" if j.get("from_watchlist") else "news"))
     elif x.cmd == "update" and c["bot"]["mode"] == "paper":
         show({**prices.from_yahoo(list(c["markets"])), **prices.carry_from_yahoo(list(c["markets"]))})
     elif x.cmd == "halt":

@@ -15,6 +15,10 @@ risk_level = 1.0            # 0.25 to 1.5. Scales every position and exposure li
 [news]
 model = "grok-4.7"
 
+[watch]                      # the 2,000 X accounts in cfdbot/watchlist.txt
+daily_usd = 1.50             # stop scanning once xAI has charged this much today
+can_cut_size = true          # may halve trades it disagrees with, but only after 120 scored days with t above 2.5. It can never add risk.
+
 # For IG demo, fill in price_epic, contracts and gbp_per_point for each market (see README). Markets without them are skipped.
 # Use a dated (futures-style) contract to trade: in testing, overnight fees on cash CFDs wiped out the profit.
 

@@ -65,7 +65,7 @@ Trend trades in 30 markets, plus a steady 15% holding in the S&P 500. Changes sm
 | Mixed core of shares, bonds and gold | No clear gain over the S&P 500 alone |
 | Faster trend, 2-year trend, less size in wild markets | No clear gain |
 | Stock picking on value, quality, growth and momentum | 3.8% a year after fees in 2021–2026, against 9.7% for the S&P 500 |
-| Copying US politicians after disclosure | No statistically reliable edge, 2014–2018 |
+| Copying US politicians after disclosure | 8.2% a year against 11.2% for the S&P 500, 2013–2026 (see below) |
 | Cutting size on bad news | No reliable gain |
 | Machine learning | Best in design, lost money afterwards |
 | 32 more changes on top of 1.4: other signals, speeds, weights, filters, 54 markets, caps on dollar bets, a VIX futures trade, calendar effects | None passed the rule set in advance |
@@ -180,13 +180,50 @@ On Windows the command is `C:\\path\\to\\cfd-bot\\.venv\\Scripts\\cfdbot-mcp.exe
 | `update_prices` | Downloads free prices for the pretend account |
 | `trader_posts` | What named X accounts say they are trading |
 | `fund_moves` | What Berkshire, Bridgewater, Citadel and others bought and sold last quarter |
-| `politician_trades` | US House members' disclosed trades |
+| `politician_trades` | Trades reported by US senators, representatives, the President and senior officials |
+| `uk_politician_holdings` | Shareholdings registered by MPs and peers |
+| `politician_updates` | Everything politicians newly reported since the last check |
+| `scan_watchlist`, `watchlist_status` | Have Grok read the 2,000 X accounts, and see whether they have proved useful |
 | `speculator_positions` | How crowded a futures market is |
 | `run_paper_day`, `halt_trading` | Run the pretend account, or stop the bot |
 
 The connector cannot place broker orders, loosen a limit or restart a halted bot.
 
 News readings made by hand or by Claude are kept in `news_log/`. Load one with `cfdbot log-news news_log/2026-12-22.json`.
+
+## The X watchlist
+
+`cfdbot/watchlist.txt` holds 1,000 people and 1,000 companies or institutions. "Top" means people whose public role can move markets, ranked by followers inside each group, not the most-followed accounts on X. Handles come from Wikidata and each was checked to exist on X on 22 December 2026. The groups are a rough sort, so some former office holders are in there. Edit the file freely.
+
+`cfdbot watch` (needs `XAI_API_KEY`) reads the core accounts every day and works through the rest in turn. xAI charges for every post it fetches, so the scan stops at `daily_usd` in `config.toml` (it can go over by one search). Only public posts about markets, business or policy are used.
+
+**What it can do to trades.** Nothing at first. Each day's view is recorded and scored against the next day's prices. After 120 scored days, and only if the score is strong (t above 2.5), it may halve trades it disagrees with. It can never open, grow or flip one. Set `can_cut_size = false` to switch that off.
+
+## The politician watch
+
+`cfdbot politicians` shows what is new since the last check. No key needed.
+
+| Who | What they must report | Covered |
+|---|---|---|
+| US Senate, House, President, senior officials | Every trade above $1,000, within 45 days | Yes, through Kadoa's open dataset of the official filings |
+| UK MPs | Holdings above £70,000 or 15% of a company, within 28 days. No trades | Yes, Parliament's own API |
+| UK peers | Shareholdings, also no trades | Yes, Parliament's own API |
+| UK ministers | A list of interests twice a year. As MPs or peers they are on the registers above | Through those registers |
+| EU Parliament | A declaration of private interests as a PDF. No trades | No |
+
+**Does copying them work?** Tested on 37,559 share purchases by members of Congress, 2013–2026, bought only after they became public and held for six months, before CFD fees:
+
+| Copying | A year | S&P 500 |
+|---|---|---|
+| All of Congress | 8.2% | 11.2% |
+| Senate only | 10.6% | 11.3% |
+| White House and cabinet | 10.5% | 14.3% |
+| Purchases of $50,000 or more | 10.6% | 11.3% |
+| Stocks they sold | 8.9% | 11.2% |
+| Stocks bought by 3 or more members in 30 days | 15.4% | 11.0% |
+| The same, without the 10 most-bought stocks | 6.7% | 9.1% |
+
+The one good-looking line was a bet on Microsoft, Apple, Nvidia and a few others. Net buying by Congress did not predict the S&P 500 either. So this is information only and does not touch trades. About 10% of purchases had no price history, often because the company is gone, so the real results are probably a little worse.
 
 ## Safety limits
 
@@ -211,6 +248,6 @@ python research/fresh_exam.py futures_trend_following
 
 ## Not proven yet
 
-The IG, xAI and Perplexity connections were tested against stand-ins, not the real services, because they need keys. The House download was run for real, and the SEC and CFTC formats were checked against live replies (all 15 fund IDs and all 10 CFTC markets). The price download, strategy and risk limits were run on live Yahoo prices on 22 December 2026 and worked for 28 of 28 markets. The positions they chose are in `forward/`, dated, so they can be scored later. Try the ones that need keys by hand first.
+The IG, xAI and Perplexity connections were tested against stand-ins, not the real services, because they need keys. The US politician download was run for real, and the SEC, CFTC and UK Parliament formats were checked against live replies (all 15 fund IDs and all 10 CFTC markets). The price download, strategy and risk limits were run on live Yahoo prices on 22 December 2026 and worked for 28 of 28 markets. The positions they chose are in `forward/`, dated, so they can be scored later. Try the ones that need keys by hand first.
 
 Scion (Burry) last filed for September 2025 and Pershing Square (Ackman) for March 2026 under these IDs. `fund_moves` says so when a fund has gone quiet.

@@ -1,0 +1,66 @@
+{
+ "from_watchlist": true,
+ "source": "Grok on X in a browser, 25 core watchlist accounts, 22 Dec 2026 about 19:00 UK",
+ "tension": 65,
+ "stories": [
+  {
+   "headline": "DeItaone, Kobeissi: oil up 3-5% on reports of attacks on Saudi energy sites and tankers near Hormuz",
+   "market": "oil",
+   "direction": 1,
+   "confidence": 0.8,
+   "sources": [
+    "https://x.com/DeItaone/status/2135425386833994061",
+    "https://x.com/KobeissiLetter/status/2135366608218415508"
+   ]
+  },
+  {
+   "headline": "Netanyahu: no faith in Iran agreements, Israel must be ready to act alone",
+   "market": "oil",
+   "direction": 1,
+   "confidence": 0.4,
+   "sources": [
+    "https://x.com/netanyahu/status/2135388907638571459"
+   ]
+  },
+  {
+   "headline": "S&P cuts Nvidia's rating to AA- with a negative outlook",
+   "market": "shares",
+   "direction": -1,
+   "confidence": 0.6,
+   "sources": [
+    "https://x.com/DeItaone/status/2135421492976300244",
+    "https://x.com/zerohedge/status/2135433731162673659",
+    "https://x.com/KobeissiLetter/status/2135424453416726780"
+   ]
+  },
+  {
+   "headline": "El-Erian, Sonders: US consumer confidence drops to 92.2, far below forecasts",
+   "market": "shares",
+   "direction": -1,
+   "confidence": 0.5,
+   "sources": [
+    "https://x.com/elerianm/status/2135439833820545189",
+    "https://x.com/LizAnnSonders/status/2135406450575102196"
+   ]
+  },
+  {
+   "headline": "Congress passes AI chip export limits on China, now with the President",
+   "market": "shares",
+   "direction": -1,
+   "confidence": 0.5,
+   "sources": [
+    "https://x.com/DeItaone/status/2135131245575295438",
+    "https://x.com/elerianm/status/2135375034050871355"
+   ]
+  },
+  {
+   "headline": "Zerohedge: weak 20-year Treasury auction",
+   "market": "bonds",
+   "direction": -1,
+   "confidence": 0.4,
+   "sources": [
+    "https://x.com/zerohedge/status/2135444049679077864"
+   ]
+  }
+ ]
+}

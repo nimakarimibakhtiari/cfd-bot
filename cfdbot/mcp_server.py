@@ -61,11 +61,12 @@ def market_news() -> dict:
 
 
 @tool
-def log_news(reading: dict, source: str) -> dict:
+def log_news(reading: dict, source: str, from_watchlist: bool = False) -> dict:
     """Record a news reading you made yourself, for example from X in a browser, so it can be scored later. No Grok key needed.
     reading = {"tension": 0-100 (50 is an ordinary day), "stories": [{"headline", "market", "direction": -1|0|1, "confidence": 0-1, "sources": [...]}]}
-    market is one of shares, bonds, gold, metals, oil, gas, crops, usd, eur, gbp, jpy. Use confidence of 0.3 or less for a story with only one source."""
-    return {**news.log_reading(reading, source), "size_multiplier_if_enabled": news.multiplier(news.latest())}
+    market is one of shares, bonds, gold, metals, oil, gas, crops, usd, eur, gbp, jpy. Use confidence of 0.3 or less for a story with only one source.
+    Set from_watchlist when it came only from accounts on the watchlist, so it counts towards the watchlist's score."""
+    return {**news.log_reading(reading, source, "watch" if from_watchlist else "news"), "size_multiplier_if_enabled": news.multiplier(news.latest())}
 
 
 @tool
@@ -96,9 +97,33 @@ def fund_moves(fund: str) -> dict:
 
 
 @tool
+def scan_watchlist() -> dict:
+    """Have Grok read the watchlist's X accounts (1,000 people, 1,000 companies) for market news. Core accounts first, then the rest in turn. Costs xAI credit, up to daily_usd in config.toml."""
+    return news.scan_watchlist()
+
+
+@tool
+def watchlist_status() -> dict:
+    """Who is on the X watchlist, what it says today, and whether it has proved useful enough to affect trades."""
+    return {"accounts": news.watchlist(), "today": news.watch_view(), "score": news.watch_score()}
+
+
+@tool
 def politician_trades(search: str = "", days: int = 90) -> dict:
-    """US House members' disclosed share trades, filtered by name or ticker."""
+    """Trades reported by US senators, representatives, the President and senior officials in the last three months. Filter by name, ticker or office."""
     return filings.politician_trades(search, days)
+
+
+@tool
+def uk_politician_holdings(search: str = "", days: int = 0) -> dict:
+    """Shareholdings registered by UK MPs and peers. Filter by name or company, or set days to see only recent changes."""
+    return filings.uk_politicians(search, days or None)
+
+
+@tool
+def politician_updates() -> dict:
+    """Everything US and UK politicians have newly reported since the last check."""
+    return filings.politician_watch()
 
 
 @tool

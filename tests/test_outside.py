@@ -116,8 +116,11 @@ def test_fund_moves():
 def test_speculators_and_politicians():
     rows = [{"report_date_as_yyyy_mm_dd": f"2026-12-{16 - i:02d}T00", "noncomm_positions_long_all": 100 - i, "noncomm_positions_short_all": 10, "open_interest_all": 200} for i in range(15)] * 2
     assert filings.speculator_positions("gold", get=lambda *a, **k: Reply(rows))["percentile_vs_history"] == 1.0
-    t = {"disclosure_date": journal.now().strftime("%m/%d/%Y"), "transaction_date": "x", "representative": "A", "ticker": "NVDA", "type": "Purchase", "amount": "$", "source_url": "u", "asset_description": ""}
-    assert len(filings.politician_trades("nvda", get=lambda u: Reply([t, {**t, "ticker": "X"}, {**t, "disclosure_date": None}]))["trades"]) == 1
+    day = journal.now().date().isoformat()
+    t = {"id": "1", "public_date": day, "transaction_type": "Purchase", "ticker": "NVDA", "asset_class": "stock", "branch": "congress", "filer_name": "A"}
+    rows = [t, {**t, "id": "2", "filer_name": "B"}, {**t, "id": "3", "filer_name": "C"}, {**t, "id": "4", "ticker": "X"}, {**t, "id": "5", "public_date": None}]
+    r = filings.politician_trades("nvda", get=lambda u: Reply(rows))
+    assert r["found"] == 3 and r["bought_by_3_or_more_members_in_30_days"] == {"NVDA": ["A", "B", "C"]}
 
 
 def test_connector_over_the_real_protocol(close):
@@ -127,7 +130,7 @@ def test_connector_over_the_real_protocol(close):
     async def go():
         async with Client(server) as s:
             names = {t.name for t in (await s.list_tools()).tools}
-            assert names == {"bot_status", "todays_signals", "run_paper_day", "halt_trading", "market_news", "log_news", "update_prices", "trader_posts", "fund_moves", "politician_trades", "speculator_positions", "web_research"}
+            assert names == {"bot_status", "todays_signals", "run_paper_day", "halt_trading", "market_news", "log_news", "update_prices", "trader_posts", "fund_moves", "politician_trades", "speculator_positions", "web_research", "scan_watchlist", "watchlist_status", "uk_politician_holdings", "politician_updates"}
             assert not (await s.call_tool("run_paper_day", {})).is_error
             assert not (await s.call_tool("todays_signals", {"market": "gold"})).is_error
             assert not (await s.call_tool("halt_trading", {"reason": "test"})).is_error
@@ -303,3 +306,58 @@ def test_connector_explains_a_missing_key(monkeypatch):
     from cfdbot import mcp_server
     with pytest.raises(ToolError, match="PERPLEXITY_API_KEY is not set"):
         mcp_server.web_research("x")
+
+
+def test_politician_watch_shows_each_report_once():
+    day = journal.now().date().isoformat()
+    us = [{"id": str(i), "public_date": day, "filer_name": "A", "ticker": "T"} for i in range(250)]
+    mp = {"id": 7, "publishedDate": day, "updatedDates": [], "summary": "s", "member": {"nameDisplayAs": "MP"}, "fields": [{"name": "OrganisationName", "value": "Shell"}]}
+    lord = {"value": {"member": {"nameDisplayAs": "Lord"}, "interestCategories": [{"name": "Category 1: Employment", "interests": [{"id": 1, "interest": "no"}]}, {"name": "Category 2: Shareholdings etc. (b)", "interests": [{"id": 9, "interest": "BP plc (interest ceased 1 May 2026)", "createdWhen": day + "T00:00:00", "lastAmendedWhen": None}]}]}}
+    def get(url, params=None):
+        return Reply(us) if "kadoa" in url else Reply({"totalResults": 1, "items": [mp if "interests-api" in url else lord]})
+    r = filings.politician_watch(get)
+    assert r["us_trades"]["new"] == 250 and [x["holding"][:5] for x in r["uk_holdings"]["items"]] in (["Shell", "BP pl"], ["BP pl", "Shell"])
+    us.append({**us[0], "id": "new"})
+    r = filings.politician_watch(get)
+    assert r["us_trades"]["new"] == 1 and r["uk_holdings"]["new"] == 0
+    def broken(url, params=None):
+        if "kadoa" in url: raise RuntimeError("down")
+        return get(url, params)
+    assert "error" in filings.politician_watch(broken)["us_trades"] and filings.politician_watch(get)["us_trades"]["new"] == 0
+
+
+def test_watchlist_is_complete_and_stays_in_budget():
+    from cfdbot import news
+    w = news.watchlist()
+    assert sum(len(v) for k, v in w.items() if k.startswith("people")) == sum(len(v) for k, v in w.items() if k.startswith("companies")) == 1000
+    asked = []
+    def ask(prompt, handles):
+        asked.append(handles); return '{"tension":50,"stories":[{"headline":"h","market":"oil","direction":1,"confidence":0.5,"sources":["u"]}]}', 0.2
+    core, rest = news.batches()
+    r = news.scan_watchlist(ask)
+    assert r["spent_today_usd"] <= 1.5 + 0.2 and asked[0] == core[0] and all(len(h) <= 20 for h in asked)
+    n = len(asked)
+    assert news.scan_watchlist(ask)["accounts_read"] == 0 and len(asked) == n        # nothing more today
+    assert r["today"] == {"oil": 1.0}
+    def nokey(*a): raise RuntimeError("XAI_API_KEY is not set")
+    (config.STATE / "journal.jsonl").unlink()
+    assert "XAI_API_KEY" in news.scan_watchlist(nokey)["problem"] and not journal.read("watch")
+
+
+def test_watchlist_cannot_touch_trades_until_proven(monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from cfdbot import news
+    now = [datetime(2026, 1, 1, 22, tzinfo=timezone.utc)]
+    monkeypatch.setattr(journal, "now", lambda: now[0])
+    r, story = np.random.default_rng(0), lambda d: [{"market": "oil", "direction": d, "confidence": 1.0}]
+    side = 1
+    for i in range(130):
+        journal.write("day", day=str(now[0].date()), moves={"USCRUDE": side * (0.004 + 0.01 * r.normal())})   # yesterday's view was a little right
+        side = 1 if r.random() < 0.5 else -1
+        journal.write("watch", ok=True, stories=story(side))
+        if i == 60:
+            assert news.watch_multiplier({"USCRUDE": -side}) == {"USCRUDE": 1.0}                                # right so far, but too few days
+        now[0] += timedelta(days=1)
+    assert news.watch_score()["proven"]
+    journal.write("watch", ok=True, stories=story(1))
+    assert news.watch_multiplier({"USCRUDE": -0.1, "GOLD": 0.1}) == {"USCRUDE": 0.5, "GOLD": 1.0} and news.watch_multiplier({"USCRUDE": 0.1}) == {"USCRUDE": 1.0}

@@ -69,6 +69,9 @@ def run_day(c, broker=None, today=None):
             new = np.zeros(len(ms))
         else:
             want = np.array([p[m]["target"] for m in ms]) * reading
+            if c.get("watch", {}).get("can_cut_size"):
+                k = news.watch_multiplier(dict(zip(ms, want)))
+                want = want * np.array([k[m] for m in ms])
             unit = np.nan_to_num([p[m]["unit"] for m in ms])
             new = next_positions(want, cur, unit, rails, core_holding(ms, good, rails))
             new = cap(np.where(good, new, cur), rails)           # leave a market alone when its data is bad
