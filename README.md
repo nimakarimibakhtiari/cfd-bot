@@ -6,20 +6,20 @@ A trend-following bot for a **demo** CFD account, plus a connector that lets Cla
 
 ## How it has done
 
-Simulated with the same code that runs the bot, after estimated spreads, slippage and contract rolls, with all position limits on.
+Simulated with the same code that runs the bot, after IG's published spreads (22 December 2026), slippage and contract changes, with all position limits on.
 
 | Period | Return a year | Worst fall | Months up | Trades won |
 |---|---|---|---|---|
-| 1980–1999 | 8.1% | -15% | 62% | 27% |
-| 2000–2020 (design period) | 6.8% | -13% | 64% | 24% |
-| 2021–Mar 2024 | 8.6% | -11% | 62% | 20% |
-| **Apr 2024–Jun 2026** (second data source, 20 markets) | **0.4%** | **-14%** | 56% | |
+| 1980–1999 | 8.7% | -16% | 63% | 28% |
+| 2000–2020 (design period) | 6.9% | -13% | 64% | 23% |
+| 2021–Mar 2024 | 8.7% | -10% | 67% | 20% |
+| **Apr 2024–Jun 2026** (second data source, 21 markets) | **-0.1%** | **-14%** | | |
 
 - **The newest period is much weaker than the rest.** SG Trend, a hedge fund index, made 1.2% a year over the same months, and S&P 500 futures 17%.
-- The second source also gives lower numbers for earlier years: 6.0% for 2012–2020 and 3.8% for 2021–Mar 2024.
-- 23 of the 25 years from 2000 to March 2024 were up. The worst was 2018, at -7.1%.
+- The second source also gives lower numbers for earlier years: 5.8% for 2012–2020 and 3.6% for 2021–Mar 2024.
+- 23 of the 25 years from 2000 to March 2024 were up. The worst was 2018, at -7.4%.
 - It wins about 1 trade in 4. The average win is about 10 times the average loss.
-- If the future edge is half the past one, there is about a 1 in 3 chance of a losing year, and about a 1 in 7 chance of hitting the 15% halt within three years.
+- If the future edge is half the past one, there is about a 1 in 3 chance of a losing year, and about a 1 in 5 chance of hitting the 15% halt within three years.
 
 ### Against hedge funds
 
@@ -27,9 +27,9 @@ Compared with the SG Trend index, which tracks large trend-following hedge funds
 
 | | Bot, simulated | SG Trend, as published | SG Trend, without interest on cash |
 |---|---|---|---|
-| 2000–Jun 2026, a year | 6.4% | 5.7% | 3.7% |
+| 2000–Jun 2026, a year | 6.5% | 5.7% | 3.7% |
 | Worst fall | -14% | -23% | -30% |
-| 2021–Jun 2026, a year | 5.2% | 8.2% | 4.7% |
+| 2021–Jun 2026, a year | 5.1% | 8.2% | 4.7% |
 
 This flatters the bot. The index is what real funds earned after fees. The bot's figures are a simulation, and it was designed on 2000–2020.
 
@@ -39,17 +39,21 @@ This flatters the bot. The index is what real funds earned after fees. The bot's
 
 | `risk_level` | 2000–Jun 2026, a year | Worst fall | Chance of a 25% fall within 3 years* | Chance of hitting the 15% halt within 3 years* |
 |---|---|---|---|---|
-| 1.0 (default) | 6.4% | -14% | 1% | 15% |
-| 1.25 | 8.0% | -17% | 3% | 32% |
-| 1.5 (maximum) | 9.6% | -20% | 8% | 50% |
+| 1.0 (default) | 6.5% | -14% | 1% | 21% |
+| 1.25 | 8.2% | -17% | 6% | 37% |
+| 1.5 (maximum) | 9.8% | -20% | 13% | 54% |
 
 *Assuming half the past edge. Returns ignore the halt, which would have closed everything in September 2008 at levels 1.25 and 1.5.
 
 ### What the strategy is
 
-Trend trades in 30 markets, plus a steady 15% holding in the S&P 500. Changes smaller than 1% of the account are skipped, which cuts trading from about 10 orders a day to under 2.
+Trend trades in 34 markets, plus a steady 15% holding in the S&P 500. Changes smaller than 1% of the account are skipped, which cuts trading from about 10 orders a day to under 2.
 
 **Carry filter (new in 1.4).** Carry is what a market pays you to hold it, read from the price gap between neighbouring futures contracts. When carry points against a trade, the trade is halved. This raised return per unit of risk in 1980–1999, 2000–2010, 2011–2020 and 2021–Mar 2024, and at every setting tried. It lowered it in Apr 2024–Jun 2026 (0.4% a year with the filter, 1.9% without), which is too short a period to outweigh the other 44 years but is worth watching.
+
+**Four more bond markets, and a slightly higher limit (new in 1.8).** US 5-year, German 5-year, Italian and French government bonds joined the list. Against the 30-market version, return per unit of risk was better in 1990–1999, 2000–2010, 2011–2020 and 2021–Mar 2024. Bonds move little, so they need large positions, and under the old limit of 1.5 times the account they squeezed everything else. The limit is now 1.75. In simulation that restored the return with the same worst fall. On the second data source the higher limit made no real difference, and the change has not been proven on new data.
+
+**What was wrong before 1.8.** The pretend account had no prices at all for German and UK bonds. It read currencies from spot prices, which leave out interest, and US share futures from a series that jumps at every contract change. In the two years to December 2026 that overstated a long position by about 4% a year in the S&P 500, the yen and the Swiss franc, and understated the Mexican peso by nearly 5%. The bot now follows single contracts for those too. In simulation, spot prices would have cut return per unit of risk in all four periods, for example from 1.12 to 0.97 in 2000–2010.
 
 ### Tried and left out
 
@@ -58,7 +62,7 @@ Trend trades in 30 markets, plus a steady 15% holding in the S&P 500. Changes sm
 | Copying big futures speculators (CFTC) | Lost money in all four periods from 1988 to 2024 |
 | Betting against them | Better in older data, slightly worse in the newest |
 | Carry as a signal of its own | No better than using it as a filter |
-| 54 markets instead of 30 | Smaller falls but no better return per unit of risk, because the exposure limit spreads thinner |
+| 54 markets instead of 30 | Smaller falls but no better return per unit of risk. Only the extra bonds earned their place |
 | Trend speed that follows volatility, trend that fades at extremes, trend direction only | Mixed: better in some periods, worse in others |
 | Ranking commodities by carry, relative momentum | Small or no gain |
 | Trading less often (wider bands) | Better on familiar years, worse on 1980–1991 |
@@ -68,6 +72,9 @@ Trend trades in 30 markets, plus a steady 15% holding in the S&P 500. Changes sm
 | Copying US politicians after disclosure | 8.2% a year against 11.2% for the S&P 500, 2013–2026 (see below) |
 | Cutting size on bad news | No reliable gain |
 | Machine learning | Best in design, lost money afterwards |
+| Letting a computer tune 40 settings at once (7 runs, about 8,500 trials) | Looked superb on the years it learnt from (1.5 to 1.6), then did worse than the shipped settings on years it had not seen (0.80 against 1.07 in 1996–Mar 2024) |
+| Tuning only 6 to 12 settings, or moving part of the way | The best on past years was worse in all five later tests |
+| Extra energy, farm, share and currency markets | Mixed or no gain |
 | 32 more changes on top of 1.4: other signals, speeds, weights, filters, 54 markets, caps on dollar bets, a VIX futures trade, calendar effects | None passed the rule set in advance |
 
 **Settings do not matter much.** 120 versions with every setting scrambled at once gave a Sharpe ratio (return per unit of risk) between 0.90 and 1.14 over 1980–Mar 2024, typically 1.02. This means the result is not a lucky setting. It does not mean the future will match the past.
@@ -131,8 +138,8 @@ Fill in `.env` for the parts you use. Never commit it or paste keys into a chat.
 
 ## Run it
 
-1. **Paper first. No broker or keys needed.** `cfdbot update` downloads free daily prices from Yahoo for 28 of the 30 markets (not the German and UK government bonds), plus carry for 24 of them, then `cfdbot run` trades a pretend £10,000 account.
-   Yahoo's joined-up commodity prices jump at every contract change, so the bot follows one contract at a time and joins them properly when it moves to the next (new in 1.5). At the start it only has the current contract's history. In a check of 685 dates from 2014 to 2026, that pointed the wrong way 7% of the time against 15% for joined-up prices. Trading on joined-up prices would have cut return per unit of risk in all four test periods, for example from 1.07 to 0.87 in 1980–1999. Simulated on single contracts for 2012–2026, the bot made 4.1% a year against 4.6% on fully joined ones.
+1. **Paper first. No broker or keys needed.** `cfdbot update` downloads free daily prices from Yahoo for all 34 markets, plus carry for the 26 with listed contracts, then `cfdbot run` trades a pretend £10,000 account.
+   Yahoo's joined-up futures prices jump at every contract change, so the bot follows one contract at a time and joins them properly when it moves to the next. European bonds have no free futures prices, so a government bond fund divided by a cash fund stands in. Its monthly moves matched the futures closely in 2013–Mar 2024 (correlation 0.92 to 0.99).
    **Missed days are fine.** In simulation, running it on only one weekday in five, or taking three weeks off every year, made no clear difference. Positions stay as they are in between, but the loss limits are only checked when it runs.
 2. **IG demo prices.** Fill in `price_epic`, `contracts` and `gbp_per_point` for each market in `config.toml`:
    ```toml
@@ -145,7 +152,7 @@ Fill in `.env` for the parts you use. Never commit it or paste keys into a chat.
    ]
    gbp_per_point = 1.0     # pounds gained when IG's quoted price rises by 1, for 1 contract
    ```
-   Run `cfdbot check` and compare with the deal ticket on IG's site. A wrong `gbp_per_point` means wrong position sizes. Then run `cfdbot backfill`. IG allows 10,000 price points a week, so 30 markets take two weekly runs.
+   Run `cfdbot check` and compare with the deal ticket on IG's site. A wrong `gbp_per_point` means wrong position sizes. Then run `cfdbot backfill`. IG allows 10,000 price points a week, so 34 markets take two weekly runs.
    With your own data instead: `cfdbot import prices.csv` (a date column, then one column per market name).
 3. **IG demo.** Set `mode = "ig-demo"` and run `cfdbot run`.
 4. **Every weekday**, after the US close:
@@ -260,7 +267,7 @@ The one good-looking line was a bet on Microsoft, Apple, Nvidia and a few others
 ## Safety limits
 
 Set in `config.toml` and applied after the strategy, whatever it wants:
-- Total positions: at most 1.5 times the account. One market: at most 35%.
+- Total positions: at most 1.75 times the account. One market: at most 35%.
 - Down 3% in a day: positions can only shrink.
 - Down 15% from the peak: close everything and halt until you restart it.
 - Old, missing or odd prices: that market is left alone.
@@ -280,6 +287,6 @@ python research/fresh_exam.py futures_trend_following
 
 ## Not proven yet
 
-The IG, xAI and Perplexity connections were tested against stand-ins, not the real services, because they need keys. The US politician download was run for real, and the SEC, CFTC and UK Parliament formats were checked against live replies (all 15 fund IDs and all 10 CFTC markets). The price download, strategy and risk limits were run on live Yahoo prices on 22 December 2026 and worked for 28 of 28 markets. The positions they chose are in `forward/`, dated, so they can be scored later. Try the ones that need keys by hand first.
+The IG, xAI and Perplexity connections were tested against stand-ins, not the real services, because they need keys. The US politician download was run for real, and the SEC, CFTC and UK Parliament formats were checked against live replies (all 15 fund IDs and all 10 CFTC markets). The price download, strategy and risk limits were run on live Yahoo prices on 22 December 2026 and worked for 28 of 28 markets. The new prices in 1.8 were also checked live that day for all 34. The positions they chose are in `forward/`, dated, so they can be scored later. Try the ones that need keys by hand first.
 
 Scion (Burry) last filed for September 2025 and Pershing Square (Ackman) for March 2026 under these IDs. `fund_moves` says so when a fund has gone quiet.

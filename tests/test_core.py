@@ -42,7 +42,7 @@ def test_follows_trends():
 
 def test_rails():
     w = cap(np.array([2.0, -2.0, 0.3, 0.3, 0.3, 0.3, np.nan]), R)
-    assert np.abs(w).sum() <= 1.5 + 1e-9 and np.abs(w).max() <= 0.35 + 1e-9
+    assert np.abs(w).sum() <= 1.75 + 1e-9 and np.abs(w).max() <= 0.35 + 1e-9
     assert account_state(100, 100, 100, R) == "ok"
     assert account_state(96.9, 100, 100, R) == "reduce_only"
     assert account_state(85, 100, 86, R) == "halt"
@@ -59,14 +59,14 @@ def test_core_holding_and_minimum_trade():
     assert next_positions([0.0, 0.056], [0.15, 0.04], unit, R, core)[1] == 0.04    # 0.6% change: skipped
     assert next_positions([0.0, 0.0], [0.15, 0.004], unit, R, core)[1] == 0    # closing is never skipped
     assert not core_holding(ms, [False, True], R).any()
-    assert np.abs(next_positions([9, 9], [0, 0], unit, R, core)).sum() <= 1.5
+    assert np.abs(next_positions([9, 9], [0, 0], unit, R, core)).sum() <= 1.75 + 1e-9
 
 
 def test_risk_level_scales_everything_but_the_loss_limits():
     hot, unit = Rails(risk_level=1.5), np.array([0.05, 0.05])
     a = next_positions([0.1, -0.2], [0, 0], unit, R, core_holding(["US500", "GOLD"], [1, 1], R))
     b = next_positions([0.1, -0.2], [0, 0], unit, hot, core_holding(["US500", "GOLD"], [1, 1], hot))
-    assert np.allclose(b, 1.5 * a) and hot.max_gross == 2.25 and hot.max_drawdown == R.max_drawdown and hot.daily_loss == R.daily_loss
+    assert np.allclose(b, 1.5 * a) and hot.max_gross == 2.625 and hot.max_drawdown == R.max_drawdown and hot.daily_loss == R.daily_loss
     for bad in (0, 3):
         with pytest.raises(ValueError): Rails(risk_level=bad)
 
@@ -93,7 +93,7 @@ def day(close, n, **k):
 
 def test_paper_day_and_repeat(close):
     a = day(close, 600)
-    assert a["result"] == "ok" and a["orders"] and a["exposure"] <= 1.5 + 1e-6
+    assert a["result"] == "ok" and a["orders"] and a["exposure"] <= 1.75 + 1e-6
     assert day(close, 600)["result"] == "already done"
     b = day(close, 601)
     assert b["result"] == "ok" and len(b["orders"]) < 0.6 * len(a["orders"])     # the band stops needless trading
@@ -114,7 +114,7 @@ def test_paper_matches_backtest(close):
 def test_stale_prices_stop_trading(close):
     prices.merge(close.iloc[:600])
     r = app.run_day(config.load(), today=close.index[599] + pd.Timedelta(days=30))
-    assert not r["orders"] and len(r["skipped"]) == 30
+    assert not r["orders"] and len(r["skipped"]) == len(config.load()["markets"])
 
 
 def test_missing_prices_is_a_safe_error():

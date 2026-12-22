@@ -8,7 +8,7 @@ from .risk import Rails, core_holding, next_positions
 # forward spread. Markets not listed use their class.
 SPREAD_BP = {"US500": 1.4, "USTECH": 1.4, "GERMANY40": 4, "FTSE100": 4, "JAPAN225": 4, "HONGKONG": 8, "EURUSD": 10, "GBPUSD": 8, "JPYUSD": 6, "AUDUSD": 17, "CADUSD": 5.5, "CHFUSD": 11.5, "NZDUSD": 11,
              "MXNUSD": 20, "GOLD": 1.7, "SILVER": 7, "COPPER": 7.5, "PLATINUM": 15, "USCRUDE": 7.5, "NATGAS": 9.5, "CORN": 22, "WHEAT": 18, "SOYBEANS": 15, "SUGAR": 28, "COCOA": 14, "COFFEE": 14, "US10Y": 4.2,
-             "US30Y": 4.7, "BUND": 1.5, "GILT": 3, "idx": 5, "fx": 10, "metal": 8, "energy": 8, "agri": 20, "bond": 4}
+             "US30Y": 4.7, "BUND": 1.5, "GILT": 3, "US5Y": 3, "BOBL": 2, "BTP": 3, "OAT": 4, "idx": 5, "fx": 10, "metal": 8, "energy": 8, "agri": 20, "bond": 4}
 SLIP_BP = 1.0                                                                         # extra per side
 # Traded on IG's undated contract, which never rolls but charges a yearly fee. The dated gas future costs 64 basis points at every monthly roll.
 HOLD_FEE = {"NATGAS": 0.03}

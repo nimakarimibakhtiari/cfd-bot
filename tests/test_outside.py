@@ -168,7 +168,7 @@ def test_failed_roll_never_doubles_up():
 def test_yahoo_prices():
     ts = [int(pd.Timestamp(d, tz="America/New_York").timestamp()) for d in ("2026-12-18", "2026-12-21", "2026-12-22")]
     def get(url, params, headers):
-        if "/NG" in url: raise RuntimeError("429")
+        if "/NG" in url or "/6J" in url: raise RuntimeError("429")
         return Reply({"chart": {"result": [{"meta": {"exchangeTimezoneName": "America/New_York"}, "timestamp": ts, "indicators": {"quote": [{"close": [150.0, None, 160.0]}]}}]}})
     r = prices.from_yahoo(["GOLD", "JPYUSD", "NATGAS", "BUND"], get, 0, pd.Timestamp("2026-12-22 15:00", tz="UTC"))
     d = pd.read_csv(prices.path(), index_col=0)
@@ -390,3 +390,52 @@ def test_gas_pays_a_holding_fee_and_others_pay_to_roll():
     b.mark({"NATGAS": 100.0, "GOLD": 100.0}, "2026-04-19", contracts={"NATGAS": "NGK26.NYM", "GOLD": "GC=F"})               # 30 nights, across a quarter end
     paid = cash - b.account()[0]
     assert paid == pytest.approx(5000 * 0.03 * 30 / 365 + 5000 * 2 * b.side("GOLD"), rel=0.01)
+
+
+def test_european_bonds_come_from_a_fund_over_cash_and_pay_quarterly_rolls():
+    days = pd.bdate_range("2025-01-01", periods=400, tz="Europe/Berlin")
+    px = {"EXHD.DE": np.linspace(100, 110, 400), "XEON.DE": np.linspace(100, 105, 400)}
+
+    class R:
+        def __init__(self, s): self.s = s
+        def json(self): return {"chart": {"result": [{"meta": {"exchangeTimezoneName": "Europe/Berlin"}, "timestamp": [int(d.timestamp()) for d in days],
+                                                       "indicators": {"quote": [{"close": [1.0] * 400}], "adjclose": [{"adjclose": list(px[self.s])}]}}]}}
+    now = pd.Timestamp("2027-01-05 23:00", tz="UTC")
+    r = prices.from_yahoo(["BUND"], lambda url, **k: R(url.rsplit("/", 1)[1]), 0, now)
+    assert r == {"updated": 1, "failed": {}}
+    b = prices.load(["BUND"]).BUND
+    assert b.iloc[-1] / b.iloc[0] == pytest.approx(1.10 / 1.05)
+    from cfdbot.broker_paper import Paper
+    p, names = Paper({"BUND": "bond"}), prices.contracts()
+    p.mark({}, "2026-03-20", contracts=names)
+    p.set_position("BUND", 0.3, 100.0, 0.05)
+    cash = p.account()[0]
+    p.mark({"BUND": 100.0}, "2026-04-02", contracts=names)
+    assert cash - p.account()[0] == pytest.approx(3000 * 2 * p.side("BUND"), rel=0.01)
+
+
+def test_a_new_contract_is_filled_in_from_the_joined_series_then_followed():
+    days = pd.bdate_range("2025-01-02", "2026-12-23", tz="America/New_York")
+    base, today = np.linspace(100, 110, len(days)), [None]
+    def get(url, params, headers):
+        code, n = url.rsplit("/", 1)[1], (days.tz_localize(None) <= today[0]).sum()
+        if code == "ZN=F": return yahoo(days[:n], base[:n])
+        if code == "ZNH27.CBT": return yahoo(days[400:n], base[400:n] * 1.02)
+        raise RuntimeError("no answer")
+    for d in ("2026-12-22", "2026-12-23"):
+        today[0] = pd.Timestamp(d)
+        assert prices.from_yahoo(["US10Y"], get, 0, pd.Timestamp(d + " 23:00", tz="UTC"))["failed"] == {}
+        c = prices.load(["US10Y"]).US10Y
+        assert np.allclose(c.pct_change().dropna(), pd.Series(base).pct_change().dropna()[:len(c) - 1]) and prices.contracts()["US10Y"] == "ZNH27.CBT"
+
+
+def test_a_zero_price_counts_as_missing():
+    days = pd.bdate_range("2026-12-14", periods=3, tz="America/New_York")
+    assert list(prices.parse_yahoo(yahoo(days, [5.0, 0.0, 6.0]).json())) == [5.0, 6.0]
+
+
+def test_a_broken_joined_series_does_not_wipe_a_good_contract():
+    days = pd.bdate_range("2025-04-01", "2026-12-22", tz="America/New_York")        # Yahoo's cocoa series had a single day on 22 December 2026
+    def get(url, params, headers): return yahoo(days[-1:], [6000.0]) if "CC=F" in url else yahoo(days, np.linspace(5000, 6000, len(days)))
+    assert prices.from_yahoo(["COCOA"], get, 0, pd.Timestamp("2026-12-22 23:00", tz="UTC"))["failed"] == {}
+    assert prices.load(["COCOA"]).COCOA.notna().sum() == len(days)

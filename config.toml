@@ -4,7 +4,7 @@ paper_start_gbp = 10000
 news_can_cut_size = false    # off, because news rules did not help in testing. News is still logged and can be scored.
 
 [rails]
-max_gross = 1.5              # total position size, as a multiple of the account
+max_gross = 1.75             # total position size, as a multiple of the account
 max_market = 0.35
 daily_loss = 0.03
 max_drawdown = 0.15
@@ -114,4 +114,16 @@ class = "bond"
 class = "bond"
 
 [markets.GILT]
+class = "bond"
+
+[markets.US5Y]
+class = "bond"
+
+[markets.BOBL]
+class = "bond"
+
+[markets.BTP]
+class = "bond"
+
+[markets.OAT]
 class = "bond"

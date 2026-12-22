@@ -6,7 +6,7 @@ from .strategy import rebalance
 
 @dataclass(frozen=True)
 class Rails:
-    max_gross: float = 1.5        # total position size as a multiple of the account
+    max_gross: float = 1.75       # total position size as a multiple of the account
     max_market: float = 0.35      # any one market
     daily_loss: float = 0.03      # after losing this much in a day, only reduce
     max_drawdown: float = 0.15    # from the peak: close everything and halt

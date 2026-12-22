@@ -3,6 +3,7 @@ import json
 from datetime import date
 from . import config
 from .backtest import HOLD_FEE, side_cost
+from .prices import dated
 
 
 class Paper:
@@ -37,7 +38,7 @@ class Paper:
                 self.s["cash"] += p["gbp"] * move
                 p["gbp"], p["price"] = p["gbp"] * (1 + move), price[m]
             now_in, quarter = contracts.get(m), lambda d: (int(d[5:7]) - 1) // 3
-            if now_in and "=" not in now_in:
+            if now_in and dated(now_in):
                 rolled = p.get("contract") not in (None, now_in)
             else:
                 rolled = bool(self.s["marked"]) and quarter(day) != quarter(self.s["marked"])

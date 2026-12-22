@@ -91,7 +91,7 @@ def traders(handles, topic="", days=7, ask=grok):
 
 
 # The watchlist: what 2,000 public accounts say about markets. It is recorded and scored first, and can only shrink trades once it has earned that.
-MOVES = {"shares": {"US500": 1, "USTECH": 1}, "bonds": {"US10Y": 1, "US30Y": 1}, "gold": {"GOLD": 1}, "metals": {"SILVER": 1, "COPPER": 1, "PLATINUM": 1}, "oil": {"USCRUDE": 1}, "gas": {"NATGAS": 1},
+MOVES = {"shares": {"US500": 1, "USTECH": 1}, "bonds": {"US5Y": 1, "US10Y": 1, "US30Y": 1}, "gold": {"GOLD": 1}, "metals": {"SILVER": 1, "COPPER": 1, "PLATINUM": 1}, "oil": {"USCRUDE": 1}, "gas": {"NATGAS": 1},
          "crops": {"CORN": 1, "WHEAT": 1, "SOYBEANS": 1}, "usd": {"EURUSD": -1, "GBPUSD": -1, "JPYUSD": -1}, "eur": {"EURUSD": 1}, "gbp": {"GBPUSD": 1}, "jpy": {"JPYUSD": 1}}
 PROOF_DAYS, PROOF_T = 120, 2.5
 WATCH = RULES + """Read what these accounts posted in the last 24 hours. Use only public posts about markets, business, policy or the economy, and ignore anything personal.

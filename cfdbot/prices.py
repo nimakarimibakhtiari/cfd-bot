@@ -28,25 +28,38 @@ def merge(new):
     return d
 
 
-# Free prices for the pretend account. Unofficial and for personal use. A leading 1/ means inverted. Yahoo's joined-up commodity series
-# (GC=F and so on) jump whenever the contract changes, so for commodities the history of one single contract is used instead.
+# Free prices for the pretend account. Unofficial and for personal use. A leading 1/ means inverted. Yahoo's joined-up futures series
+# (GC=F and so on) jump whenever the contract changes, and spot currencies leave out the interest that a dated contract earns or pays.
+# So wherever a single contract is listed (CONTRACTS below) its own history is followed, and these symbols only fill in.
 YAHOO = {"US500": "ES=F", "USTECH": "NQ=F", "GERMANY40": "^GDAXI", "FTSE100": "^FTSE", "JAPAN225": "^N225", "HONGKONG": "^HSI", "EURUSD": "EURUSD=X", "GBPUSD": "GBPUSD=X", "AUDUSD": "AUDUSD=X",
          "NZDUSD": "NZDUSD=X", "JPYUSD": "1/JPY=X", "CADUSD": "1/CAD=X", "CHFUSD": "1/CHF=X", "MXNUSD": "1/MXN=X", "GOLD": "GC=F", "SILVER": "SI=F", "COPPER": "HG=F", "PLATINUM": "PL=F", "USCRUDE": "CL=F",
-         "NATGAS": "NG=F", "CORN": "ZC=F", "WHEAT": "ZW=F", "SOYBEANS": "ZS=F", "SUGAR": "SB=F", "COCOA": "CC=F", "COFFEE": "KC=F", "US10Y": "ZN=F", "US30Y": "ZB=F"}
+         "NATGAS": "NG=F", "CORN": "ZC=F", "WHEAT": "ZW=F", "SOYBEANS": "ZS=F", "SUGAR": "SB=F", "COCOA": "CC=F", "COFFEE": "KC=F", "US10Y": "ZN=F", "US30Y": "ZB=F", "US5Y": "ZF=F"}
+# Yahoo has no European bond futures. A government bond fund with dividends added back, divided by a cash fund, moves almost the same way
+# (monthly correlation with the future 0.92 to 0.99 over 2013 to March 2024).
+FUNDS = {"BUND": "EXHD.DE/XEON.DE", "BOBL": "EXHC.DE/XEON.DE", "GILT": "IGLT.L/XSTR.L", "BTP": "IITB.MI/XEON.DE", "OAT": "IFRB.AS/XEON.DE",
+         "GERMANY40": "^GDAXI/XEON.DE"}                                         # the DAX counts dividends, so taking off interest gives the future
+YAHOO.update(FUNDS)
 
 
-def parse_yahoo(j, invert=False):
+def parse_yahoo(j, invert=False, adjusted=False):
     r = j["chart"]["result"][0]
     zone = r["meta"]["exchangeTimezoneName"]
     day = pd.to_datetime(r["timestamp"], unit="s", utc=True).tz_convert(zone).tz_localize(None).normalize()
-    s = pd.Series(r["indicators"]["quote"][0]["close"], day, dtype=float).dropna()
-    s = s[~s.index.duplicated(keep="last")]
+    s = pd.Series(r["indicators"]["adjclose"][0]["adjclose"] if adjusted else r["indicators"]["quote"][0]["close"], day, dtype=float).dropna()
+    s = s[~s.index.duplicated(keep="last") & (s != 0)]             # a zero is a missing price
     return 1 / s if invert else s
 
 
 def fetch(symbol, get, span):
-    return parse_yahoo(get("https://query1.finance.yahoo.com/v8/finance/chart/" + symbol.removeprefix("1/"), params={"range": span, "interval": "1d"},
-                           headers={"User-Agent": "Mozilla/5.0"}).json(), symbol.startswith("1/"))
+    def one(s, **kw):
+        return parse_yahoo(get("https://query1.finance.yahoo.com/v8/finance/chart/" + s, params={"range": span, "interval": "1d"}, headers={"User-Agent": "Mozilla/5.0"}).json(), **kw)
+    top, slash, bottom = symbol.partition("/")
+    if not slash:
+        return one(symbol)
+    if top == "1":
+        return one(bottom, invert=True)
+    fund, cash = one(top, adjusted=True), one(bottom, adjusted=True)
+    return (100 * fund / cash.reindex(cash.index.union(fund.index)).ffill(limit=5).reindex(fund.index)).dropna()
 
 
 def finished(s, now):
@@ -61,6 +74,11 @@ def sources():
     return json.loads(f.read_text(encoding="utf8")) if f.exists() else {}
 
 
+def dated(symbol):
+    """True for one single futures contract, such as GCG27.CMX."""
+    return symbol.endswith((".CME", ".CMX", ".NYM", ".CBT", ".NYB"))
+
+
 def contracts():
     return {m: x[0] for m, x in sources().items()}
 
@@ -73,7 +91,7 @@ def join(old, new, since):
 
 
 def from_yahoo(markets, get=web.get, pause=0.5, now=None):
-    """Two years of closes per market. Commodities follow one contract at a time and are joined properly when it changes.
+    """Two years of closes per market. Futures markets follow one contract at a time and are joined properly when it changes.
     If the next contract is missing, the current one is kept. If that has ended too, Yahoo's joined-up series takes over, so a price never freezes."""
     now, got, failed, used = pd.Timestamp(now or journal.now()), {}, {}, sources()
     table = load(list(markets)) if path().exists() else pd.DataFrame(columns=list(markets))
@@ -88,11 +106,11 @@ def from_yahoo(markets, get=web.get, pause=0.5, now=None):
             failed[m] = "not on Yahoo"
             continue
         try:
-            if m not in COMMODITIES:
+            if m not in CONTRACTS:
                 got[m], used[m] = closes(YAHOO[m]), [YAHOO[m], None]
                 continue
             nearest, (was, since), old = contract_pair(m, now.date())[0], used.get(m, [None, None]), table[m].dropna()
-            following = bool(was) and "=" not in was and len(old) > 0 or bool(since)
+            following = bool(was) and dated(was) and len(old) > 0 or bool(since)
             error = None
             for sym in dict.fromkeys([nearest, was or nearest, YAHOO[m]]):
                 try:
@@ -101,10 +119,19 @@ def from_yahoo(markets, get=web.get, pause=0.5, now=None):
                     error = error or e
                     continue
                 if not following:
-                    if sym == YAHOO[m] or len(s) >= 340:          # a contract that is too new waits, and the joined-up series is used
-                        got[m], used[m] = s, [sym, None]
-                        break
-                    continue
+                    got[m], used[m] = s, [sym, None]
+                    if sym != YAHOO[m] and len(s) < 480:          # a newer contract: the joined-up series fills in the time before it
+                        try:
+                            before = closes(YAHOO[m])
+                            both = before.index.intersection(s.index)
+                            if not len(both) or before.index[0] >= s.index[0]:
+                                raise ValueError("the joined-up series is no longer than the contract")
+                            got[m], used[m] = join(before, s, both[0]), [sym, str(both[0].date())]
+                        except Exception:
+                            if len(s) < 340:                      # not enough history alone, so try the joined-up series by itself
+                                del got[m], used[m]
+                                continue
+                    break
                 if (today - s.index[-1]).days > 5 or (sym == YAHOO[m] != was and (today - old.index[-1]).days <= 3):
                     continue                                     # an ended contract, or just a hiccup: try again tomorrow
                 if sym != was:
@@ -120,7 +147,7 @@ def from_yahoo(markets, get=web.get, pause=0.5, now=None):
             failed[m] = f"{type(e).__name__}: {e}"[:120]
     if got:
         if path().exists():
-            pd.read_csv(path(), index_col=0, parse_dates=True).drop(columns=[m for m in got if m in COMMODITIES], errors="ignore").to_csv(path())
+            pd.read_csv(path(), index_col=0, parse_dates=True).drop(columns=[m for m in got if m in CONTRACTS or m in FUNDS], errors="ignore").to_csv(path())
         merge(pd.DataFrame(got))
         (config.STATE / "contracts.json").write_text(json.dumps(used, indent=1), encoding="utf8")
     return {"updated": len(got), "failed": failed}
@@ -128,11 +155,10 @@ def from_yahoo(markets, get=web.get, pause=0.5, now=None):
 
 # Carry: the price gap between two neighbouring contracts, as a yearly rate. Positive when the nearer one is dearer, so holding long is paid.
 # market -> (contract code, exchange, months to use)
-CONTRACTS = {"US500": ("ES", "CME", "HMUZ"), "USTECH": ("NQ", "CME", "HMUZ"), "EURUSD": ("6E", "CME", "HMUZ"), "GBPUSD": ("6B", "CME", "HMUZ"), "JPYUSD": ("6J", "CME", "HMUZ"), "AUDUSD": ("6A", "CME", "HMUZ"),
+CONTRACTS = {"US500": ("ES", "CME", "HMUZ"), "USTECH": ("NQ", "CME", "HMUZ"), "JAPAN225": ("NIY", "CME", "HMUZ"), "EURUSD": ("6E", "CME", "HMUZ"), "GBPUSD": ("6B", "CME", "HMUZ"), "JPYUSD": ("6J", "CME", "HMUZ"), "AUDUSD": ("6A", "CME", "HMUZ"),
              "CADUSD": ("6C", "CME", "HMUZ"), "CHFUSD": ("6S", "CME", "HMUZ"), "NZDUSD": ("6N", "CME", "HMUZ"), "MXNUSD": ("6M", "CME", "HMUZ"), "GOLD": ("GC", "CMX", "GJMQZ"), "SILVER": ("SI", "CMX", "HKNUZ"),
              "COPPER": ("HG", "CMX", "HKNUZ"), "PLATINUM": ("PL", "NYM", "FJNV"), "USCRUDE": ("CL", "NYM", "FGHJKMNQUVXZ"), "NATGAS": ("NG", "NYM", "FGHJKMNQUVXZ"), "CORN": ("ZC", "CBT", "HKNUZ"), "WHEAT": ("ZW", "CBT", "HKNUZ"),
-             "SOYBEANS": ("ZS", "CBT", "FHKNX"), "SUGAR": ("SB", "NYB", "HKNV"), "COCOA": ("CC", "NYB", "HKNUZ"), "COFFEE": ("KC", "NYB", "HKNUZ"), "US10Y": ("ZN", "CBT", "HMUZ"), "US30Y": ("ZB", "CBT", "HMUZ")}
-COMMODITIES = {"GOLD", "SILVER", "COPPER", "PLATINUM", "USCRUDE", "NATGAS", "CORN", "WHEAT", "SOYBEANS", "SUGAR", "COCOA", "COFFEE"}
+             "SOYBEANS": ("ZS", "CBT", "FHKNX"), "SUGAR": ("SB", "NYB", "HKNV"), "COCOA": ("CC", "NYB", "HKNUZ"), "COFFEE": ("KC", "NYB", "HKNUZ"), "US10Y": ("ZN", "CBT", "HMUZ"), "US30Y": ("ZB", "CBT", "HMUZ"), "US5Y": ("ZF", "CBT", "HMUZ")}
 
 
 def contract_pair(market, today):

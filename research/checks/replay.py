@@ -23,7 +23,7 @@ def get(url,params,headers):
     else:
         m=back[y]
         if m not in P:raise RuntimeError('no data')
-        x=c[c.root==inv[m]].drop_duplicates('d').set_index('d').held_settlement if m in prices.COMMODITIES else P[m].dropna()
+        x=c[c.root==inv[m]].drop_duplicates('d').set_index('d').held_settlement
         if prices.YAHOO[m].startswith('1/'):x=1/x
     x=x[(x.index<=NOW[0])&(x.index>NOW[0]-pd.Timedelta(days=730 if params['range']=='2y' else 183))].dropna()
     if not len(x):raise RuntimeError('empty')
