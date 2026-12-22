@@ -1,0 +1,7 @@
+
+
+[tool.setuptools]
+packages = ["cfdbot"]
+
+[tool.setuptools.package-data]
+cfdbot = ["*.json"]
