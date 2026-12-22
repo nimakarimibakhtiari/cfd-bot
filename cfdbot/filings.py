@@ -32,6 +32,10 @@ def parse_13f(xml):
             o = out.setdefault(k, {"issuer": v["nameOfIssuer"], "option": v.get("putCall") or None, "shares": 0, "value_usd": 0})
             o["shares"] += int(float(v["sshPrnamt"]))
             o["value_usd"] += int(float(v["value"]))
+    per_share = sorted(o["value_usd"] / o["shares"] for o in out.values() if o["shares"] and not o["option"])
+    if per_share and per_share[len(per_share) // 2] < 1:         # some funds still report in thousands of dollars, the pre-2023 way
+        for o in out.values():
+            o["value_usd"] *= 1000
     return out
 
 
@@ -66,8 +70,10 @@ def fund_moves(fund, top=25, get=web.get):
         if not xml:
             raise RuntimeError("No holdings table in " + x["acc"])
         tables.append(parse_13f(_sec(base + xml[0], get).content))
-    return {"fund": s["name"], "quarter_end": f[0]["period"], "filed": f[0]["filed"], "days_old": (date.today() - date.fromisoformat(f[0]["period"])).days, "holdings": len(tables[0]),
-            "moves": compare(*tables)[:top], "warning": "Old news by design: positions are as of quarter end, long US-listed holdings only. They may already be sold or hedged."}
+    old = (date.today() - date.fromisoformat(f[0]["period"])).days
+    late = f"NO RECENT FILING: the latest is for {f[0]['period']}, {old} days ago. This fund may have stopped filing or changed its filing name. " if old > 140 else ""
+    return {"fund": s["name"], "quarter_end": f[0]["period"], "filed": f[0]["filed"], "days_old": old, "holdings": len(tables[0]),
+            "moves": compare(*tables)[:top], "warning": late + "Old news by design: positions are as of quarter end, long US-listed holdings only. They may already be sold or hedged."}
 
 
 def politician_trades(search="", days=90, get=web.get):

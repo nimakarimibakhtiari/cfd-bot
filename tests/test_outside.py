@@ -266,3 +266,12 @@ def test_winter_gas_gap_is_kept_but_a_unit_error_is_not():
     now = pd.Timestamp("2026-12-22 09:00", tz="UTC")
     assert prices.carry_from_yahoo(["NATGAS"], get(1), 0, now)["carry_updated"] == 1 and prices.load_carry().NATGAS.iloc[-1] > 3
     assert "NATGAS" in prices.carry_from_yahoo(["NATGAS"], get(100), 0, now)["carry_failed"]
+
+
+def test_funds_reporting_in_thousands_and_funds_gone_quiet():
+    t = table([("AMAZON", "1", 220, 1000), ("FOX", "2", 60, 1000)])
+    assert {o["issuer"]: o["value_usd"] for o in filings.parse_13f(t).values()} == {"AMAZON": 220_000, "FOX": 60_000}
+    def get(url, headers=None, **k):
+        if "submissions" in url: return Reply({"name": "Scion Asset Management, LLC", "filings": {"recent": {"accessionNumber": ["1-1", "2-2"], "form": ["13F-HR"] * 2, "filingDate": ["2025-11-03"] * 2, "reportDate": ["2025-09-30"] * 2}}})
+        return Reply({"directory": {"item": [{"name": "t.xml"}]}}) if url.endswith("index.json") else Reply(t)
+    assert filings.fund_moves("scion", get=get)["warning"].startswith("NO RECENT FILING")

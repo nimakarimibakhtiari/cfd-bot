@@ -180,4 +180,6 @@ python research/fresh_exam.py futures_trend_following
 
 ## Not proven yet
 
-The IG, xAI, Perplexity, SEC, CFTC and House connections were tested against stand-ins, not the real services. The price download, strategy and risk limits were run on live Yahoo prices on 22 December 2026 and worked for 28 of 28 markets. The positions they chose are in `forward/`, dated, so they can be scored later. Try each one by hand first.
+The IG, xAI and Perplexity connections were tested against stand-ins, not the real services, because they need keys. The House download was run for real, and the SEC and CFTC formats were checked against live replies (all 15 fund IDs and all 10 CFTC markets). The price download, strategy and risk limits were run on live Yahoo prices on 22 December 2026 and worked for 28 of 28 markets. The positions they chose are in `forward/`, dated, so they can be scored later. Try the ones that need keys by hand first.
+
+Scion (Burry) last filed for September 2025 and Pershing Square (Ackman) for March 2026 under these IDs. `fund_moves` says so when a fund has gone quiet.
