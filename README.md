@@ -180,6 +180,7 @@ On Windows the command is `C:\\path\\to\\cfd-bot\\.venv\\Scripts\\cfdbot-mcp.exe
 | `update_prices` | Downloads free prices for the pretend account |
 | `trader_posts` | What named X accounts say they are trading |
 | `fund_moves` | What Berkshire, Bridgewater, Citadel and others bought and sold last quarter |
+| `companion_readings` | Index fund and Bitcoin readings to hold beside the bot |
 | `politician_trades` | Trades reported by US senators, representatives, the President and senior officials |
 | `uk_politician_holdings` | Shareholdings registered by MPs and peers |
 | `politician_updates` | Everything politicians newly reported since the last check |
@@ -190,6 +191,37 @@ On Windows the command is `C:\\path\\to\\cfd-bot\\.venv\\Scripts\\cfdbot-mcp.exe
 The connector cannot place broker orders, loosen a limit or restart a halted bot.
 
 News readings made by hand or by Claude are kept in `news_log/`. Load one with `cfdbot log-news news_log/2026-12-22.json`.
+
+## Beside the bot
+
+Nothing added to the strategy has beaten it, but what sits next to it matters a lot. Simulated on monthly results with interest on cash, before tax and fund fees:
+
+| | 2000–Jun 2026 | Worst fall | Last 10 years | Worst fall |
+|---|---|---|---|---|
+| S&P 500 fund only | 8.2% | -51% | 15.4% | -24% |
+| Cash + bot | 8.4% | -10% | 6.5% | -8% |
+| **60% fund, 40% cash, bot on top** | 12.4% | -35% | 14.4% | -17% |
+| The same, fund uses the crash rule | 13.3% | -17% | 12.3% | -17% |
+| The same as the last line, if the bot has no edge at all | 6.3% | -23% | 5.4% | -23% |
+
+This works because CFDs only need part of the account as margin, so the same money backs both. It also means both can fall together, and total exposure is well above 100%. `cfdbot status` tracks the 60% version next to the bot.
+
+`cfdbot companions` gives two readings, for information only:
+
+- **Index fund crash rule.** Hold, unless US unemployment is above its 12-month average **and** the S&P 500 is below its 10-month average. Over 1950–Jan 2025 all 25 nearby settings beat plain holding for the risk taken, with a worst fall of -30% instead of -51%. It is insurance: it paid in 1970–86 and 2000–09 and cost return in the other decades. In the last five years false alarms cut the fund from 13.3% to 8.2% a year.
+- **Bitcoin.** The bot's own trend score, long only, at most 10% of the account. It added in most years since 2015, but 2017 did most of the work, and picking Bitcoin at all uses hindsight. UK retail customers cannot trade crypto CFDs, so this means coins or an exchange-traded note.
+
+### Tested in December 2026 and rejected
+
+| Idea | Result |
+|---|---|
+| Averaging 12 randomly set versions of the bot | About the same. Slightly worse before 2010, slightly better since |
+| Relearning signal weights every year, sizing by agreement, cutting risk after losses | No better |
+| VIX for sizing, VIX curve, credit stress or 200-day average for timing shares | No better, or lower return |
+| Trading on short-term rate direction, growth or inflation trends | No better, growth and inflation trends hurt |
+| Company insiders' buying (243 months of SEC data) | Did not predict the S&P 500 |
+| Wikipedia views of pages like "Recession" | Predict the size of moves, not direction, and add nothing to the VIX |
+| Tone of 176 Federal Reserve statements | No reliable effect after the statement day |
 
 ## The X watchlist
 
