@@ -1,8 +1,8 @@
 import argparse, json, sys
 import pandas as pd
-from . import app, config, filings, journal, news, prices, report
+from . import app, companions, config, filings, journal, news, prices, report
 
-HELP = {"run": "do today's cycle", "signals": "show what the strategy wants", "status": "account and scoreboard", "report": "write state/report.html", "news": "ask Grok for today's news", "watch": "scan the 2,000 X accounts on the watchlist, up to the daily budget", "politicians": "show new trades and holdings reported by US and UK politicians", "log-news": "record a news reading from a JSON file",
+HELP = {"run": "do today's cycle", "signals": "show what the strategy wants", "status": "account and scoreboard", "report": "write state/report.html", "news": "ask Grok for today's news", "watch": "scan the 2,000 X accounts on the watchlist, up to the daily budget", "politicians": "show new trades and holdings reported by US and UK politicians", "companions": "readings for the index fund and Bitcoin beside the bot", "log-news": "record a news reading from a JSON file",
         "find": "search IG's markets by name", "check": "show IG's details for the markets in config.toml", "backfill": "download price history from IG demo", "update": "download the latest prices (Yahoo in paper mode, IG in ig-demo mode)",
         "import": "load prices from a CSV file", "halt": "stop trading", "resume": "allow trading again after a halt"}
 
@@ -33,6 +33,8 @@ def main(argv=None):
         show(news.read_now())
     elif x.cmd == "watch":
         show(news.scan_watchlist())
+    elif x.cmd == "companions":
+        show(companions.check())
     elif x.cmd == "politicians":
         show(filings.politician_watch())
     elif x.cmd == "log-news":

@@ -116,6 +116,7 @@ def scoreboard():
         return {"days": len(days), "note": "Not enough days yet."}
     hits = [np.sign(d[a]["signals"][m]) == np.sign(d[b]["moves"][m]) for a, b in zip(days, days[1:]) for m in d[a]["signals"] if d[a]["signals"][m] and d[b].get("moves", {}).get(m)]
     e = pd.Series([d[x]["equity"] for x in days])
-    return {"days": len(days), "from": days[0], "to": days[-1], "account_change": round(float(e.iloc[-1] / e.iloc[0] - 1), 4), "worst_fall": round(float((e / e.cummax() - 1).min()), 4),
+    both = (1 + e.pct_change().fillna(0) + pd.Series([0.0] + [0.6 * d[x].get("moves", {}).get("US500", 0.0) for x in days[1:]])).cumprod()
+    return {"with_60pct_index_fund": {"change": round(float(both.iloc[-1] - 1), 4), "worst_fall": round(float((both / both.cummax() - 1).min()), 4)}, "days": len(days), "from": days[0], "to": days[-1], "account_change": round(float(e.iloc[-1] / e.iloc[0] - 1), 4), "worst_fall": round(float((e / e.cummax() - 1).min()), 4),
             "next_day_direction_right": round(float(np.mean(hits)), 3) if hits else None, "forecasts_scored": len(hits),
             "note": "Under a year of days, luck outweighs skill. The backtest had losing years too."}

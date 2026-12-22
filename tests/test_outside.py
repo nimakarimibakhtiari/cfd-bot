@@ -130,7 +130,7 @@ def test_connector_over_the_real_protocol(close):
     async def go():
         async with Client(server) as s:
             names = {t.name for t in (await s.list_tools()).tools}
-            assert names == {"bot_status", "todays_signals", "run_paper_day", "halt_trading", "market_news", "log_news", "update_prices", "trader_posts", "fund_moves", "politician_trades", "speculator_positions", "web_research", "scan_watchlist", "watchlist_status", "uk_politician_holdings", "politician_updates"}
+            assert names == {"bot_status", "todays_signals", "run_paper_day", "halt_trading", "market_news", "log_news", "update_prices", "trader_posts", "fund_moves", "politician_trades", "speculator_positions", "web_research", "scan_watchlist", "watchlist_status", "uk_politician_holdings", "politician_updates", "companion_readings"}
             assert not (await s.call_tool("run_paper_day", {})).is_error
             assert not (await s.call_tool("todays_signals", {"market": "gold"})).is_error
             assert not (await s.call_tool("halt_trading", {"reason": "test"})).is_error
@@ -361,3 +361,20 @@ def test_watchlist_cannot_touch_trades_until_proven(monkeypatch):
     assert news.watch_score()["proven"]
     journal.write("watch", ok=True, stories=story(1))
     assert news.watch_multiplier({"USCRUDE": -0.1, "GOLD": 0.1}) == {"USCRUDE": 0.5, "GOLD": 1.0} and news.watch_multiplier({"USCRUDE": 0.1}) == {"USCRUDE": 1.0}
+
+
+def test_companions_read_jobs_prices_and_bitcoin():
+    from cfdbot import companions
+    now = pd.Timestamp("2026-12-22 23:00", tz="UTC")
+    days, n = pd.date_range("2024-12-24", "2026-12-22", tz="America/New_York"), 729
+    def get(jobs, slope):
+        def g(url, params=None, headers=None):
+            if "bls.gov" in url:
+                m = pd.period_range("2024-01", "2026-11", freq="M")
+                return Reply({"Results": {"series": [{"data": [{"year": str(x.year), "period": f"M{x.month:02d}", "value": "-" if i == 3 else str(4 + jobs * i / 35)} for i, x in enumerate(m)][::-1]}]}})
+            return yahoo(days, 100 * np.exp(np.linspace(0, slope, n) + 0.02 * np.sin(np.arange(n))))
+        return g
+    reading = lambda j, s: companions.index_fund(get(j, s), now)["reading"]
+    assert [reading(1, -0.3), reading(1, 0.3), reading(-1, -0.3)] == ["step out", "hold", "hold"]
+    assert 0 < companions.bitcoin(get(1, 0.9), now)["hold_pct_of_account"] <= 10 and companions.bitcoin(get(1, -0.9), now)["hold_pct_of_account"] == 0
+    assert "error" in companions.check(get(1, 0.3), pd.Timestamp("2027-06-01", tz="UTC"))["index_fund"]                 # old jobs data gives no reading
