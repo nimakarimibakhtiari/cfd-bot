@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from swapfree import load, R, sr, P, SH
 GBP, CAPH, CAPS = .75, .008, .012
 FIRMS = {"Fintokei Swing": dict(t=(.08, .06), days=3, fee={5: 69, 10: 125, 20: 219}, first=10, nxt=10, minpay=.01, split=.8, refund=0),
-         "FundedNext swap-free": dict(t=(.08, .05), days=5, fee={6: 59.99 * 1.1 + 5, 15: 119.99 * 1.1 + 5, 25: 199.99 * 1.1 + 5}, first=15, nxt=10, minpay=.01, split=.8, refund=1)}
+         "FundedNext swap-free": dict(t=(.08, .05), days=5, fee={6: 59.99 * 1.1 + 5, 15: 119.99 * 1.1 + 5, 25: 199.99 * 1.1 + 5}, off=.73, first=15, nxt=10, minpay=.01, split=.8, refund=1)}
 
 
 def hold(D, ms, b, cost, cap=None):
@@ -36,21 +36,22 @@ def same(S, L, extra=0.):
     return pd.DataFrame({"y": y.where(~hit, -CAPS - .0005 * w), "m": m.clip(lower=-CAPS * 1.03), "x": (S.x / S.w.replace(0, np.nan) * w).fillna(0).where(~hit, 0)})
 
 
-def walk(y, m, x, F, pot0=200., top=99):
+def walk(y, m, x, F, pot0=200., top=99, start=0, demand=False):
     pot, T, st, tries, paid = pot0, len(y), None, 0, 0; cash = np.zeros(T // 21 + 1); sizes = sorted(F["fee"])
     for i in range(T):
         if st is None:
-            z = [s for s in sizes if s <= top and F["fee"][s] * GBP <= pot and (s == sizes[0] or paid)]
+            price = {s: (F["fee"][s] * F.get("off", 1) if not tries else F["fee"][s]) * GBP for s in sizes}
+            z = [s for s in sizes if s <= top and price[s] <= pot and (s <= max(start, sizes[0]) or paid)]
             if not z: break
-            size = z[-1]; fee = F["fee"][size] * GBP; pot -= fee; cash[i // 21] -= fee; tries += 1; st, bal, nd, since, k = 0, 1., 0, 0, 0
+            size = z[-1]; fee = price[size]; pot -= fee; cash[i // 21] -= fee; tries += 1; st, bal, nd, since, k, top_day = 0, 1., 0, 0, 0, 0.
         f = st == 2; room = bal - .90; q = min(1., max(.8 * room, .002) / .028)                          # near the line everything shrinks so that all stops together stay inside what is left
         d = q * y[i]; lo = q * m[i]; nd += y[i] != 0; since += 1
         if not f and nd >= F["days"] and bal + d + 0 < 1 + F["t"][st] and bal + q * x[i] >= 1 + F["t"][st] + .001: d = 1 + F["t"][st] + .001 - bal
-        bal += d
-        if bal <= .905 or bal - d + lo <= .90: st = None; continue
-        if not f and bal >= 1 + F["t"][st] and nd >= F["days"]: st, bal, nd, since = st + 1, 1., 0, 0
-        elif f and since >= (F["nxt"] if k else F["first"]) and bal >= 1 + F["minpay"]:
-            g = F["split"] * (bal - 1) * size * 1000 * GBP + (fee if F["refund"] and not k else 0); pot += g; cash[i // 21] += g; paid += 1; k += 1; bal, since = 1., 0
+        bal += d; top_day = max(top_day, d)
+        if bal <= .905 or bal - d + lo <= .90 or lo <= -.05: st = None; continue
+        if not f and bal >= 1 + F["t"][st] and nd >= F["days"]: st, bal, nd, since, top_day = st + 1, 1., 0, 0, 0.
+        elif f and (bal >= 1.02 and top_day <= .4 * (bal - 1) if demand else since >= (F["nxt"] if k else F["first"]) and bal >= 1 + F["minpay"]):
+            g = (.9 if demand else F["split"]) * (bal - 1) * size * 1000 * GBP + (fee if F["refund"] and not k else 0); pot += g; cash[i // 21] += g; paid += 1; k += 1; bal, since, top_day = 1., 0, 0.
     return cash, tries, paid
 
 
@@ -81,19 +82,29 @@ def joint(D, S, ms, L, b, cost=.0002, extra=0.):
 if __name__ == "__main__":
     c, h, l = load(); d = pd.read_csv(R / "state/research/cash_daily.csv.gz", index_col=0, parse_dates=True); o = d.pivot_table(index=d.index, columns="m", values="o").reindex(c.index); D = (c, h, l, o)
     S = pd.read_csv(R / "research/sameday_daily.csv.gz", index_col=0, parse_dates=True); two, seven = ["SPX", "GOLD"], SH + ["GOLD"]
-    print("Hold sleeve with stops, Sharpe by period", *P)
-    for ms, nm in ((two, "S&P + gold"), (seven, "six indices + gold")):
-        for b in (.04, .06, .08, .10): z = hold(D, ms, b, .0002); z = z["2005":]; print(f"  {nm:20s} b={b:.2f}", " ".join(f"{sr(z.y[a:e]):5.2f}" for a, e in P), f"| all {sr(z.y):.2f} vol {100 * z.y.std() * 15.9:.1f}% a year {100 * z.y.mean() * 252:.1f}%")
+    def risk(ms, b): z = hold(D, ms, b, .0002)["2005":]; return z.y.std() * 252 ** .5
+    def match(b):                                                                                     # the seven-market version at the same realised risk
+        want, lo, hi = risk(two, b), .01, .2
+        for _ in range(7): mid = (lo + hi) / 2; lo, hi = (mid, hi) if risk(seven, mid) < want else (lo, mid)
+        return round(lo, 4)
     for fn, F in FIRMS.items():
-        print("\n##", fn, "- choosing size on 2005-2020, half the edge, GBP 200"); best = None
-        for L in (0, 1, 1.5, 2):
-            for b in (0, .04, .06, .08, .10):
-                if L + b == 0: continue
-                q = stats(list(shuffled(joint(D, S, two, L, b)[:"2020"], .5, 500)), F); best = max(best or (-1,), (q["ahead"], q["avg"], L, b)); print(f"   L={L} b={b:.2f}: ahead {100 * q['ahead']:3.0f}%  average {q['avg']:5.0f}  paid {100 * q['paid']:3.0f}%", end="\n" if b == .10 else " |")
-        _, _, L, b = best; L0 = max((stats(list(shuffled(joint(D, S, two, x, 0)[:"2020"], .5, 500)), F)["ahead"], x) for x in (1, 1.5, 2))[1]
-        print(f" chosen L={L} b={b}; same-day only best L={L0}")
-        V = {"SAME-DAY ONLY": (two, L0, 0), "SAME-DAY + S&P + GOLD": (two, L, b), "same-day + six indices + gold": (seven, L, b)}
-        for lab, mk in (("2005-20 half edge", lambda J, J2: shuffled(J[:"2020"], .5, 1500)), ("2021-26 half edge", lambda J, J2: shuffled(J["2021":], .5, 1500)), ("real order, starts 2005-25", lambda J, J2: real(J, "2005", "2025-12")), ("May 2024 on, full", lambda J, J2: shuffled(J["2024-05":], 1, 1000)), ("no edge at all", lambda J, J2: shuffled(J, 0, 1000)), ("real order, double costs", lambda J, J2: real(J2, "2005", "2025-12"))):
+        fnx = fn.startswith("Funded"); train = lambda L, b, **k: stats(list(shuffled(joint(D, S, two, L, b)[:"2020"], .5, 600)), F, **k)
+        print("\n##", fn); dem = False
+        if fnx:
+            A, B = train(1.5, .10), train(1.5, .10, demand=True); dem = B["avg"] > A["avg"]; line("standard payouts", A); line("on-demand payouts", B)
+        best = None
+        for L in (1, 1.5, 2):
+            for b in (.06, .08, .10, .12, .15):
+                q = train(L, b, demand=dem); best = max(best or (-1,), (round(q["ahead"], 2), q["avg"], L, b)); print(f"  L={L} b={b:.2f}: ahead {100 * q['ahead']:2.0f}% avg {q['avg']:4.0f}", end="\n" if b == .15 else " |")
+        _, _, L, b = best; b7 = match(b); print(f" chosen L={L} b={b}; seven markets at the same risk b={b7}")
+        L0 = max((stats(list(shuffled(joint(D, S, two, x, 0)[:"2020"], .5, 500)), F, demand=dem)["ahead"], x) for x in (1, 1.5, 2))[1]
+        V = {"SAME-DAY ONLY": (two, L0, 0), "SAME-DAY + S&P + GOLD": (two, L, b), "same-day + seven, same risk": (seven, L, b7)}
+        for lab, mk in (("2005-20 half edge", lambda J, J2: shuffled(J[:"2020"], .5, 2000)), ("2021-26 half edge", lambda J, J2: shuffled(J["2021":], .5, 2000)), ("real order, starts 2005-25", lambda J, J2: real(J, "2005", "2025-12")), ("May 2024 on, full", lambda J, J2: shuffled(J["2024-05":], 1, 1500)), ("no edge at all", lambda J, J2: shuffled(J, 0, 1500)), ("real order, double costs", lambda J, J2: real(J2, "2005", "2025-12"))):
             print(" --", lab)
-            for nm, (ms, a, e) in V.items(): line(nm, stats(list(mk(joint(D, S, ms, a, e), joint(D, S, ms, a, e, .0004, 1.4 / 27500))), F))
-        J = joint(D, S, two, L, b); print("  the mix, Sharpe by period", " ".join(f"{sr(J.y[a:e]):5.2f}" for a, e in P), f"| worst day {100 * J.y.min():.1f}% worst open {100 * J.m.min():.1f}%"); line("GBP 300, half edge, all years", stats(list(shuffled(J, .5, 1500)), F, pot0=300.)); line("GBP 300, real order", stats(list(real(J, "2005", "2025-12")), F, pot0=300.))
+            for nm, (ms, a, e) in V.items(): line(nm, stats(list(mk(joint(D, S, ms, a, e), joint(D, S, ms, a, e, .0004, 1.4 / 27500))), F, demand=dem))
+        J = joint(D, S, two, L, b); print(f"  the mix, Sharpe by period", " ".join(f"{sr(J.y[a:e]):5.2f}" for a, e in P), f"| all {sr(J.y):.2f} vol {100 * J.y.std() * 15.9:.0f}% | days with open loss past 5%: {(J.m <= -.05).sum()} in {len(J)}, past 3%: {(J.m <= -.03).sum()}")
+        for pot in (200., 300.):
+            for s in sorted(F["fee"]):
+                if F["fee"][s] * F.get("off", 1) * GBP > pot: continue
+                line(f"GBP {pot:.0f}, first account {s}K, half edge", stats(list(shuffled(J, .5, 2000)), F, pot0=pot, start=s, demand=dem)); line(f"GBP {pot:.0f}, first account {s}K, real order", stats(list(real(J, "2005", "2025-12")), F, pot0=pot, start=s, demand=dem))
+        q = stats(list(shuffled(J, .5, 3000)), F, pot0=300., start=sorted(F["fee"])[1], demand=dem); print("  average a month by half-year, GBP 300:", [round(float(q["C"][:, a:a + 6].mean()), 1) for a in (0, 6, 12, 18)], "| paid in 12+ of 24 months: %.0f%%" % (100 * ((q["C"] > 0).sum(1) >= 12).mean()))
