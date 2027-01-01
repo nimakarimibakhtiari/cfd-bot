@@ -41,14 +41,18 @@ def main(argv=None):
         return 1 if str(r["result"]).startswith(("error", "halted")) else 0
     elif x.cmd == "sameday-paper":
         show(daytrader.paper_update())
-    elif x.cmd == "funded":
-        r = funded.run(c)
+    elif x.cmd in ("funded", "funded-check"):
+        try:
+            r = funded.run(c) if x.cmd == "funded" else funded.check(c)
+        except RuntimeError as e:
+            show({"ready": False, "result": f"error: {e}"})
+            return 1
         show(r)
+        if x.cmd == "funded-check":
+            return 0 if r["ready"] else 1
         return 1 if str(r["result"]).startswith(("error", "halted")) else 0
     elif x.cmd == "alerts":
         show(alerts.update())
-    elif x.cmd == "funded-check":
-        show(funded.check(c))
     elif x.cmd == "preflight":
         show(daytrader.preflight(c))
     elif x.cmd == "go-live":

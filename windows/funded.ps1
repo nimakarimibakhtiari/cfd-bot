@@ -11,7 +11,8 @@ switch ($do) {
   "install" {
     $r = & $py -m cfdbot.cli funded-check | ConvertFrom-Json
     $bad = $r.checks.PSObject.Properties | Where-Object { -not $_.Value -and $_.Name -ne "prices are live" } | ForEach-Object Name
-    if (-not $r -or $bad) { "Not installed. Still to fix: $($bad -join ', ')"; exit 1 }
+    if (-not $r -or -not $r.checks) { "Not installed. $($r.result)"; exit 1 }
+    if ($bad) { "Not installed. Still to fix: $($bad -join ', ')"; exit 1 }
     $a = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$PSCommandPath`" run"
     $t = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday, Tuesday, Wednesday, Thursday, Friday -At 1:15pm
     $s = New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 9) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
