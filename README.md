@@ -32,8 +32,8 @@ Simulated with this bot's own rules. £200 is never topped up, failed tests are 
 1. Install MetaTrader 5 from the firm and log in yourself. The bot never sees the password.
 2. Turn on **Algo Trading** in MetaTrader's toolbar.
 3. Put the account size and stage in `config.toml` under `[funded]`.
-4. `.\windows\funded.ps1 check` looks at the account and says what is missing. It never trades.
-5. `.\windows\funded.ps1 install` runs it every weekday. `remove` stops it.
+4. Double-click `windows\1 check funded account.cmd`. It looks at the account and says what is missing. It never trades.
+5. Double-click `windows\2 start every weekday.cmd` to run it every weekday. `3 stop.cmd` stops it.
 
 The computer must be awake from 1:15pm to 9pm UK time. Every trade has a stop held at the broker, but if the computer dies mid-trade, close the position by hand before 9pm.
 
@@ -47,7 +47,7 @@ Return per unit of risk (Sharpe ratio) after costs, deciding 6 minutes past the 
 |---|---|---|---|---|
 | -0.05 | 0.56 | 0.98 | 1.48 | 0.26 |
 
-It comes from a published study of 2007–2024 (Zarattini, Aziz and Barbon), and **has been much weaker since that study was published**. The bot's own code was replayed minute by minute on real prices and matched the research (correlation 0.97 in 2024–2026).
+It comes from a published study of 2007–2024 (Zarattini, Aziz and Barbon), and **has been much weaker since that study was published**. The bot's own code was replayed minute by minute on real prices and matched the research (correlation 0.97 for 2016–2026), as long as the spread is scaled to the price. Charged at today's 1.8 points on 2016–2020 prices, most of the gain in those years disappears, so a wide spread matters.
 
 Tried and left out: the same method on the S&P 500 and 25 other markets, the last half hour, opening-range breakouts, buying weak closes, splitting the trade over six decision minutes, and the study's average-price exit (better at normal costs, not at doubled ones).
 
