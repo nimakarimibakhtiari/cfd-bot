@@ -12,6 +12,13 @@ sp500_core = 0.15           # steady S&P 500 holding, inside max_gross. 0 turns 
 min_trade = 0.01            # skip changes smaller than 1% of the account
 risk_level = 1.0            # 0.25 to 1.5. Scales every position and exposure limit, so gains and losses both grow. See README.
 
+[sameday]                    # the same-day Nasdaq method on Capital.com. Separate from everything above. See README.
+mode = "off"                 # "off", "demo" or "live". Live also needs 'cfdbot go-live', which only you can answer.
+leverage = 1.0               # position as a multiple of the account, at most 3
+max_loss_gbp = 50            # stops for good after losing this much in total. Changing it locks live again.
+daily_loss = 0.03            # done for the day after losing this share of the account
+emergency_stop = 0.035       # stop held at the broker in case this computer dies
+
 [news]
 model = "grok-4.7"
 

@@ -1,14 +1,15 @@
 import argparse, json, sys
 import pandas as pd
-from . import app, companions, config, filings, journal, news, prices, report
+from . import app, companions, config, daytrader, filings, journal, news, prices, report
 
 HELP = {"run": "do today's cycle", "signals": "show what the strategy wants", "status": "account and scoreboard", "report": "write state/report.html", "news": "ask Grok for today's news", "watch": "scan the 2,000 X accounts on the watchlist, up to the daily budget", "politicians": "show new trades and holdings reported by US and UK politicians", "companions": "readings for the index fund and Bitcoin beside the bot", "log-news": "record a news reading from a JSON file",
         "find": "search IG's markets by name", "check": "show IG's details for the markets in config.toml", "backfill": "download price history from IG demo", "update": "download the latest prices (Yahoo in paper mode, IG in ig-demo mode)",
-        "import": "load prices from a CSV file", "halt": "stop trading", "resume": "allow trading again after a halt"}
+        "import": "load prices from a CSV file", "sameday": "run the same-day Nasdaq method through today's US session (demo or live, see [sameday] in config.toml)", "sameday-paper": "score the same-day method on free prices with pretend money", "preflight": "check whether the demo record is good enough for live", "go-live": "unlock live trading for the same-day method (you have to type the loss you accept)",
+        "halt": "stop trading", "resume": "allow trading again after a halt"}
 
 
 def main(argv=None):
-    a = argparse.ArgumentParser("cfdbot", description="Demo-only CFD trading bot")
+    a = argparse.ArgumentParser("cfdbot", description="CFD trading bot. Pretend money and demo by default")
     s = a.add_subparsers(dest="cmd", required=True)
     for k, h in HELP.items():
         p = s.add_parser(k, help=h)
@@ -33,6 +34,16 @@ def main(argv=None):
         show(news.read_now())
     elif x.cmd == "watch":
         show(news.scan_watchlist())
+    elif x.cmd == "sameday":
+        r = daytrader.run_session(c)
+        show(r)
+        return 1 if str(r["result"]).startswith(("error", "halted")) else 0
+    elif x.cmd == "sameday-paper":
+        show(daytrader.paper_update())
+    elif x.cmd == "preflight":
+        show(daytrader.preflight(c))
+    elif x.cmd == "go-live":
+        return 0 if daytrader.go_live(c) else 1
     elif x.cmd == "companions":
         show(companions.check())
     elif x.cmd == "politicians":
