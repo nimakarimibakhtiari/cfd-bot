@@ -68,9 +68,13 @@ class Funded(Session):
 
     # ------------------------------------------------ limits
     def left(self, equity):
-        """Money above the firm's own total loss line."""
+        """Money above the firm's own total loss line. Give it worth(), because closed losses count even while open gains hide them."""
         b = self.o["start_balance"]
         return equity - ((self.s["high"] if self.r["trails"] else b) - self.r["total"] * b)
+
+    @staticmethod
+    def worth(a):
+        return min(a["balance"], a["equity"])
 
     def shrink(self, equity):
         """1 normally. Smaller near the loss line, so that every stop hit at once still leaves a fifth of what is left."""
@@ -125,8 +129,8 @@ class Funded(Session):
         b, day = self.o["start_balance"], self.s["day"]
         self.s["days"][day] = round(equity - self.s["day_equity"], 2)
         self.s["high"], self.s["closed_day"] = max(self.s["high"], equity), day
-        gain, note = equity / b - 1, None
-        if self.left(equity) < SPENT * b:
+        gain, note, worth = equity / b - 1, None, self.worth(self.b.account())
+        if self.left(worth) < SPENT * b and self.left(equity) < 2 * SPENT * b:
             note = self.s["finished"] = "THIS ACCOUNT IS SPENT: almost nothing is left above the firm's loss limit, so the bot has stopped. Decide whether to buy another test or stop here."
         elif self.o["stage"] != "funded" and gain >= self.r["targets"][self.o["stage"]] and self.traded() >= self.r["min_days"] and self.even(equity) and not self.holdings():
             note = self.s["finished"] = "PASSED this stage. Nothing more is traded on this account. Look at the firm's dashboard for the next login."
@@ -175,7 +179,7 @@ class Funded(Session):
             return "finished"
         if not in_hours:
             if open_day and s.CLOSE < k < s.CLOSE + 5 and self.keep and self.s["day"] == str(now.date()) and not self.s.get("held") and not self.s["done_all"] and a["can_trade"]:
-                self.look_after_holdings(a["equity"])
+                self.look_after_holdings(self.bank_gains(a))
                 self.s["held"] = True
                 self.save()
             if k >= s.CLOSE + 4 or self.s["day"] != str(now.date()) or self.s.get("held") or not self.keep:
@@ -187,7 +191,7 @@ class Funded(Session):
             self.finish_day(a["equity"])
             if self.s.get("finished"):
                 return "finished"
-            if not 0.85 < a["balance"] / self.o["start_balance"] < 1.5:
+            if not self.s["days"] and not 0.85 < a["equity"] / self.o["start_balance"] < 1.5:
                 raise RuntimeError(f"The balance does not fit start_balance = {self.o['start_balance']} in config.toml.")
             if self.waiting_for_payout(a["balance"], str(now.date())):
                 self.s.update(day=str(now.date()), day_equity=a["equity"], closed_day=str(now.date()), done=True, done_all=True, slot=None, made=0.0, held=True)
@@ -203,13 +207,13 @@ class Funded(Session):
             self.finish_day(self.b.account()["equity"])
             return "finished" if self.s.get("finished") else "done for today"
         b = self.o["start_balance"]
-        if self.s["day_equity"] - a["equity"] >= SAFETY * self.r["day"] * b or self.left(a["equity"]) <= 0.001 * b:      # only a gap through the stops can get here
+        if self.s["day_equity"] - a["equity"] >= SAFETY * self.r["day"] * b or self.left(self.worth(a)) <= 0.001 * b:      # only a gap through the stops can get here
             self.close_all("safety limit")
             self.s["done_all"] = True
             self.save()
             return "done for today"
         m = self.b.market(self.x["epic"])
-        cap = self.r["trade"] * b * self.shrink(a["equity"])
+        cap = self.r["trade"] * b * self.shrink(self.worth(a))
         if self.s["done"] or self.today(p, m) <= -cap:
             if p:
                 self.flatten(p, "the day's allowance is used up")
@@ -229,10 +233,10 @@ class Funded(Session):
             if p:
                 self.flatten(p, "signal changed")
             if want and not (now.weekday() == 4 and slot >= FRIDAY):
-                self.put_on(want, m, cap + self.s["made"], self.shrink(a["equity"]) * big)
+                self.put_on(want, m, cap + self.s["made"], self.shrink(self.worth(a)) * big)
         self.s["slot"] = slot
         self.save()
-        self.log("funded", day=self.s["day"], slot=slot, want=want, price=(m["bid"] + m["offer"]) / 2, equity=a["equity"], left=round(self.left(a["equity"]), 2))
+        self.log("funded", day=self.s["day"], slot=slot, want=want, price=(m["bid"] + m["offer"]) / 2, equity=a["equity"], left=round(self.left(self.worth(a)), 2))
         return "long" if want > 0 else "short" if want < 0 else "flat"
 
     def put_on(self, want, m, room, big):
@@ -256,6 +260,20 @@ class Funded(Session):
         self.note_trade()
         self.save()
         self.log("sameday_open", day=self.s["day"], size=want * n, level=level, slip=round(want * (level - price), 2), stop=round(stop, 1))
+
+    def bank_gains(self, a):
+        """Closed losses can take the balance to the loss line while open gains keep the account looking healthy. Close the winners then, so the gains count; they are bought back at once."""
+        b = self.o["start_balance"]
+        if self.left(a["balance"]) < ALL_STOPS / SAFETY * b and a["equity"] - a["balance"] > 0.01 * b:
+            for x in self.holdings():
+                if self.b.market(x["epic"])["bid"] > x["level"]:
+                    self.b.close(x["id"])
+                    self.log("hold_close", market=x["epic"], size=x["size"], opened=x["level"], why="to bank the gain")
+            for name in self.keep:
+                if not self.holdings(name) and name in self.s["hold"]:
+                    self.s["hold"][name]["in"] = False
+            a = self.b.account()
+        return self.worth(a)
 
     def look_after_holdings(self, equity):
         """Once a day, just before the US close. Buys, resizes when a quarter off, and waits for a 20-day high after a stop."""

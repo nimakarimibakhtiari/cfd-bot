@@ -57,7 +57,9 @@ What the bot does by itself: never risks more than 1.2% of the account on a same
 
 Research: `research/swapfree.py`, `swapfree_accounts.py` and `final_plan.py`. Tried and left out: trend-following on 15 cash markets without fees (too weak in 2016–2024), and six share indices plus gold at the same risk (not better in every period).
 
-**Version 2.0 through whole accounts on real minute prices** (13 starts, 2007–2019, one test each, on Nasdaq, S&P and gold minutes): 69% passed both phases, 62% were paid, average $1,436 over two years, deepest day -4.5% against the 5% limit, no faults.
+**The bot's own code through 30 whole accounts on real minute prices** (Nasdaq, S&P and gold, one test each, starting 2007–2019): 63% passed both phases, 60% were paid at least once, average $1,361 over two years. Deepest day -4.5% against the 5% limit. No account was lost by breaking a limit; the losing ones ran down slowly. My gold minute prices end in May 2020, so this does not cover the years since.
+
+That replay found two faults, fixed in 2.0.2. The bot stopped with an error when closed losses passed 15% while open gains hid them, and it watched only equity when the closed balance must stay above the loss line too.
 
 **Round 3, 1 January 2027: 14 more ideas, none kept.** Holding shares only overnight, the Nasdaq only overnight, gold only outside New York hours, taking payouts later, leaving a cushion in, FundedNext's cheaper Lite accounts and paid extras, Bitcoin and Ether trend (2.6, 1.3, 0.8, then 0.05 since May 2024), turn of the month, the run-up to Fed meetings, currencies in their own daytime, and bigger positions. A first account of 25K instead of 15K is a choice, not an improvement: with £300 the average goes from £23 to £35 a month, and the chance of losing most of it from 27% to 41%.
 

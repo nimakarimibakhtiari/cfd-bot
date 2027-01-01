@@ -182,3 +182,15 @@ def test_tells_the_owner_about_payouts_spent_accounts_and_repeated_faults(monkey
     f, c, x = start("10:20", stage="funded"); x.step(); x.s["days"] = {"2026-12-10": 50.0}; f.balance += .05 * B; x.finish_day(f.account_info().equity); assert "payout" in said[-1]
     f, c, x = start("10:20"); x.step(); f.balance = .90 * B + 60; x.finish_day(f.balance); assert "SPENT" in said[-1]
     f, c, x = start(); f.algo = False; n = iter(range(20)); ticks = lambda _: c.set(f"10:{10 + next(n)}"); out = dt.loop(x, ticks); assert "five times" in said[-1] and "error" in out["result"]
+
+
+def test_closed_losses_count_even_when_open_gains_hide_them():
+    f, c, x = start("10:20"); x.step(); c.set("15:56"); x.step(); assert len(held(f)) == 2
+    for p in held(f): p.price_open *= .8                          # a big open gain, and closed losses nearly as big
+    gain = f.account_info().equity - f.balance; f.balance = .905 * B; x.s["days"] = {"2027-01-05": 1.0}; c.set("10:06", "2027-01-07"); f.tick(f.open_ * 1.03); assert x.step() in ("long", "flat")      # no crash
+    for p in fast(f): assert (p.price_open - p.sl) * p.volume <= .012 / .028 * .8 * .005 * B + 1
+    c.set("15:55", "2027-01-07"); x.step(); c.set("15:56", "2027-01-07"); x.step(); a = f.account_info(); assert a.balance > .905 * B + .9 * gain and len(held(f)) == 2 and "finished" not in x.s
+
+
+def test_an_account_can_start_only_at_the_right_size_but_may_drift_later():
+    f, c, x = start(); f.balance = 1.6 * B; x.s["days"] = {"2027-01-05": 1.0}; x.step()
