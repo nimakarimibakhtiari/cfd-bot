@@ -128,3 +128,7 @@ def test_two_years_of_random_trouble_never_spends_more_than_allowed(monkeypatch)
                 f.queue = []
             assert f.cash > 2000 - 300 * 1.04 and set(f.own) <= {"VUAGl_EQ", "SGLNl_EQ"}, (life, d, f.cash)
         f.lost = f.refuse = f.shut = False; w = list(worth(f).values()); assert len(w) == 2 and sum(w) > 100 and abs(w[0] - w[1]) < .3 * sum(w)
+
+
+def test_its_files_stay_apart_on_windows_where_capitals_do_not_count(monkeypatch):
+    unlock(monkeypatch); f, go = up(monkeypatch, mode="live"); go(datetime(2027, 1, 5, 10)); names = [x.name.lower() for x in config.STATE.iterdir()]; assert f.sent and len(names) == len(set(names))

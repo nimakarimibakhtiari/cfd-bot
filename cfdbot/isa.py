@@ -70,7 +70,7 @@ def notes(mode, new=None):
 
 
 def unlocked(use):
-    f = config.STATE / "ISA_LIVE.json"
+    f = config.STATE / "isa_unlocked.json"
     return f.exists() and use <= json.loads(f.read_text(encoding="utf8"))["use_gbp"]
 
 
@@ -86,7 +86,7 @@ def unlock(c, ask=input, show=print):
         show("Not unlocked.")
         return False
     config.STATE.mkdir(parents=True, exist_ok=True)
-    (config.STATE / "ISA_LIVE.json").write_text(json.dumps({"at": journal.now().isoformat(), "use_gbp": use}), encoding="utf8")
+    (config.STATE / "isa_unlocked.json").write_text(json.dumps({"at": journal.now().isoformat(), "use_gbp": use}), encoding="utf8")
     show('Unlocked. Now set mode = "live" under [isa] in config.toml.')
     return True
 
