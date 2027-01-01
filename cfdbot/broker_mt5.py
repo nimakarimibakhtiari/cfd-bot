@@ -7,7 +7,7 @@ import pandas as pd
 from . import config
 
 MAGIC, HOLD = 27010114, 27010115                # marks the same-day trades, and the S&P and gold holdings
-DONE = 10009
+DONE = (10009, 10010)                           # done, and partly done
 
 
 class BrokerError(RuntimeError):
@@ -32,6 +32,10 @@ class MT5:
         if i.trade_mode == api.ACCOUNT_TRADE_MODE_REAL:
             raise BrokerError("This is a real-money account. The funded-account bot only runs on simulated ones.")
         self.login, self.server, self.name, self._values = i.login, i.server, "mt5", {}
+
+    def reconnect(self):
+        """After a lost connection or a MetaTrader restart. account() still refuses a different login."""
+        return bool(self.a.initialize())
 
     def _check(self, x, what):
         if x is None:
@@ -104,7 +108,7 @@ class MT5:
 
     def set_stop(self, ticket, symbol, level):
         r = self.a.order_send({"action": self.a.TRADE_ACTION_SLTP, "symbol": symbol, "position": int(ticket), "sl": round(level, self.a.symbol_info(symbol).digits), "tp": 0.0})
-        if r is None or r.retcode != DONE:
+        if r is None or r.retcode not in DONE:
             raise BrokerError(f"stop not moved: {getattr(r, 'retcode', self.a.last_error())} {getattr(r, 'comment', '')}")
 
     def _send(self, symbol, buy, volume, **extra):
@@ -115,15 +119,19 @@ class MT5:
             extra["sl"] = round(price - extra.pop("stop_distance") * (1 if buy else -1), i.digits)
         r = self.a.order_send({"action": self.a.TRADE_ACTION_DEAL, "symbol": symbol, "volume": float(volume), "type": self.a.ORDER_TYPE_BUY if buy else self.a.ORDER_TYPE_SELL, "price": price,
                                "deviation": 100, "magic": extra.pop("magic", MAGIC), "comment": "cfd-bot", "type_time": self.a.ORDER_TIME_GTC, "type_filling": fill, **extra})
-        if r is None or r.retcode != DONE:
+        if r is None or r.retcode not in DONE:
             raise BrokerError(f"order not accepted: {getattr(r, 'retcode', self.a.last_error())} {getattr(r, 'comment', '')}")
         return r
 
     def open(self, symbol, size, stop_distance):
-        r = self._send(symbol, size > 0, abs(size), stop_distance=stop_distance)
+        problem = None
+        try:
+            self._send(symbol, size > 0, abs(size), stop_distance=stop_distance)
+        except BrokerError as e:                                 # a reply can get lost although the order went through, so look
+            problem = e
         got = [p for p in self.positions(symbol) if p["mine"]]
         if len(got) != 1:
-            raise BrokerError(f"expected one position after the order, found {len(got)}")
+            raise problem or BrokerError(f"expected one position after the order, found {len(got)}")
         return got[0]["id"], got[0]["level"]
 
     def buy_to_hold(self, symbol, volume, stop_distance):
@@ -133,7 +141,13 @@ class MT5:
         p = [x for x in self.positions() if x["id"] == str(ticket)]
         if not p:
             raise BrokerError(f"position {ticket} is not there")
-        r = self._send(p[0]["epic"], p[0]["size"] < 0, min(part or 1e9, abs(p[0]["size"])), position=int(ticket), magic=HOLD if p[0]["hold"] else MAGIC)
+        try:
+            price = float(self._send(p[0]["epic"], p[0]["size"] < 0, min(part or 1e9, abs(p[0]["size"])), position=int(ticket), magic=HOLD if p[0]["hold"] else MAGIC).price)
+        except BrokerError:                                      # the same here: if it is gone, it closed
+            if any(x["id"] == str(ticket) for x in self.positions()):
+                raise
+            t = self._check(self.a.symbol_info_tick(p[0]["epic"]), "a price")
+            price = float(t.bid if p[0]["size"] > 0 else t.ask)
         if part is None and any(x["id"] == str(ticket) for x in self.positions()):
             raise BrokerError("the position is still open after the closing order")
-        return float(r.price)
+        return price

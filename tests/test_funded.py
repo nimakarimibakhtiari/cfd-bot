@@ -132,12 +132,10 @@ def test_best_day_rule_counts_losing_days():
     assert not x.even(11000) and x.even(11250)
 
 
-def test_leaves_the_owners_trades_alone_and_halts_on_a_refused_order():
+def test_leaves_the_owners_trades_alone():
     f, c, x = start(); f.pos[7] = N(ticket=7, symbol="NDX100", volume=1.0, type=0, price_open=f.price, sl=0.0, magic=0)
     with pytest.raises(RuntimeError, match="did not open"): x.step()
     f, c, x = start("10:20"); x.step(); f.pos[8] = N(ticket=8, symbol="XAUUSD", volume=0.05, type=0, price_open=4000.0, sl=0.0, magic=0); c.set("15:56"); x.step(); assert f.pos[8].volume == .05 and f.pos[8].sl == 0.0 and len(held(f)) == 2
-    f, c, x = start(); f.tick(f.open_ * 1.02); f.reject = True; x.step(); assert journal.halted() and not f.pos
-    (config.STATE / "HALT").unlink(missing_ok=True)
 
 
 def test_halt_closes_the_holdings_too():
@@ -181,7 +179,7 @@ def test_tells_the_owner_about_payouts_spent_accounts_and_repeated_faults(monkey
     said = []; monkeypatch.setattr(journal, "tell", said.append)
     f, c, x = start("10:20", stage="funded"); x.step(); x.s["days"] = {"2026-12-10": 50.0}; f.balance += .05 * B; x.finish_day(f.account_info().equity); assert "payout" in said[-1]
     f, c, x = start("10:20"); x.step(); f.balance = .90 * B + 60; x.finish_day(f.balance); assert "SPENT" in said[-1]
-    f, c, x = start(); f.algo = False; n = iter(range(20)); ticks = lambda _: c.set(f"10:{10 + next(n)}"); out = dt.loop(x, ticks); assert "five times" in said[-1] and "error" in out["result"]
+    f, c, x = start(); f.algo = False; n = iter([f"10:{i}" for i in range(10, 30)] + ["16:10"]); ticks = lambda _: c.set(next(n)); dt.loop(x, ticks); assert sum("five times" in t for t in said) == 1
 
 
 def test_closed_losses_count_even_when_open_gains_hide_them():

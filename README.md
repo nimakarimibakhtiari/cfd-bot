@@ -40,7 +40,7 @@ Simulated over two years, in pounds after fees, pot never topped up. "Half the p
 ### Before paying
 
 - **Nationality.** Fintokei and The5ers refuse citizens of Iran and some other countries, and FTMO refuses nationals of Iran, Syria, Myanmar and North Korea without EEA residency. FundedNext's CFD terms bar people living in Iran and do not list its citizens. Ask in writing if it could apply.
-- **Ask FundedNext in writing** whether holding the S&P and gold for weeks with stops is fine on a swap-free account. Its rules ban "one-sided betting" with no exit strategy. This plan has exits, but they decide.
+- **Ask FundedNext in writing** whether your own Python bot connected to MetaTrader counts as an EA, whether a payout cycle runs from one payout to the next, and whether holding the S&P and gold for weeks with stops is fine on a swap-free account. Its rules ban "one-sided betting" with no exit strategy. This plan has exits, but they decide.
 - **Public code.** Fintokei bans public bots, and FundedNext caps one strategy across everyone using it. A public repository is a risk at both.
 
 ### Set it up (Windows)
@@ -51,17 +51,28 @@ Simulated over two years, in pounds after fees, pot never topped up. "Half the p
 4. Double-click `windows\1 check funded account.cmd`. It says what is missing and never trades.
 5. Double-click `windows\2 start every weekday.cmd`. `3 stop.cmd` stops it. Open holdings keep their stops at the broker.
 
-The computer must be awake from 1:15pm to 9pm UK time.
+The computer must be on, with you logged in to Windows, from 1:15pm to 9pm UK time. The bot stops it from falling asleep by itself, but closing a laptop's lid can still do that. **The worst thing to do is switch it off while a Nasdaq trade is open:** the stop stays with the broker, but the trade then runs overnight, and a price jump can go past the stop.
 
-What the bot does by itself: never risks more than 1.2% of the account on a same-day trade, keeps all stops together under 3%, keeps the same size in every stage, trades 6 minutes after the half hour to stay clear of big news, shrinks near the loss line, closes everything the moment a test target is reached, closes everything when a payout is due and waits for you to ask for it, says when an account is as good as lost, and puts a message on the screen for each of these and whenever it stops. It refuses real-money accounts.
+What the bot does by itself: never risks more than 1.2% of the account on a same-day trade, keeps all stops together under 3%, keeps the same size in every stage, trades 6 minutes after the half hour to stay clear of big news, shrinks near the loss line, closes everything the moment a test target is reached, closes everything when a payout is due and waits for you to ask for it, says when an account is as good as lost, and puts a message on the screen for each of these and whenever it stops. After a refused order, a lost connection, a MetaTrader restart or a crash it carries on by itself. It tells you when it missed days or could not get prices. It refuses real-money accounts.
 
 Research: `research/swapfree.py`, `swapfree_accounts.py` and `final_plan.py`. Tried and left out: trend-following on 15 cash markets without fees (too weak in 2016–2024), and six share indices plus gold at the same risk (not better in every period).
 
-**The bot's own code through 30 whole accounts on real minute prices** (Nasdaq, S&P and gold, one test each, starting 2007–2019): 63% passed both phases, 60% were paid at least once, average $1,361 over two years. Deepest day -4.5% against the 5% limit. No account was lost by breaking a limit; the losing ones ran down slowly. My gold minute prices end in May 2020, so this does not cover the years since.
+**The bot's own code through 61 whole accounts on real minute prices** (version 2.1, Nasdaq, S&P and gold, one FundedNext 15K test each, two years). "Things going wrong" means, each day, a 3% chance the computer is off, 2% that it dies mid-session, 4% that the connection drops for half an hour and 3% that MetaTrader restarts, plus 3% of orders refused and 1% done but reported as failed. Those rates are guesses, set high on purpose.
 
-That replay found two faults, fixed in 2.0.2. The bot stopped with an error when closed losses passed 15% while open gains hid them, and it watched only equity when the closed balance must stay above the loss line too.
+| | Paid at least once | Average paid | Accounts lost by breaking a limit | Deepest day |
+|---|---|---|---|---|
+| Starts 2007–2018, nothing going wrong | 57% | $1,443 | 0 of 35 | -4.5% |
+| The same, things going wrong | 51% | $1,210 | 0 of 35 | -4.2% |
+| The same, old version 2.0.2 | 46% | $1,137 | 4 of 35 | -9.9% |
+| Starts 2018–June 2024, nothing going wrong | 100% | $2,963 | 0 of 26 | -3.8% |
+| The same, things going wrong | 92% | $2,753 | 0 of 26 | -3.8% |
+| The same, old version 2.0.2 | 88% | $2,051 | 4 of 26 | -6.8% |
+
+**Do not expect the 2018–2024 rows.** Gold and US shares soared, the same-day method was published from prices up to 2024, and the overlapping starts are really only three or four separate stretches. Accounts started from mid-2024 earned far less. The table at the top, at half the past edge, is still the fair guess.
 
 **Round 3, 1 January 2027: 11 more ideas, none kept.** Holding shares only overnight, the Nasdaq only overnight, gold only outside New York hours, taking payouts later, leaving a cushion in, FundedNext's cheaper Lite accounts and paid extras, Bitcoin and Ether trend (2.6, 1.3, 0.8, then 0.05 since May 2024), turn of the month, the run-up to Fed meetings, currencies in their own daytime, and bigger positions. A first account of 25K instead of 15K is a choice, not an improvement: with £300 the average goes from £23 to £35 a month, and the chance of losing most of it from 27% to 41%.
+
+**Round 4, 1 January 2027: 3 more ideas, none kept.** Trading bigger after jumpy weeks and smaller after calm ones (0.56 became 0.50). FundedNext Pro, the firm's growth plan: after four payouts that each came from at least 4% growth, your share goes from 80% to 90% and the account grows by 25% per qualifying cycle. Waiting for 4% before each payout raises the average (from £23 to £24 a month over two years, from £34 to £42 over four), but 57% finish ahead after two years instead of 59%, and money comes in about a third less often. Waiting only once the fees are earned back gave the same answer. It also depends on FundedNext counting a cycle from payout to payout, which its page does not say. A second FundedNext account running the same bot is banned: no copying between a funded account and a test, or between two funded ones, even your own.
 
 ### How the same-day method has done
 

@@ -5,7 +5,7 @@
 Rules read on 1 January 2027 from fundednext.com, help.fundednext.com, support.fintokei.com and ftmo.com. They change, so read the firm's own page again on the day you pay.
 FundedNext calls it gambling to put all or nearly all of the daily limit on one trade, and both firms want the same trading in the test and after it.
 So with the two-method rules a trade never risks more than 1.2% of the account, and the size never changes between stages."""
-import json
+import sys
 from datetime import date, timedelta
 import numpy as np
 from . import config, daytrader, journal, sameday as s
@@ -64,7 +64,22 @@ class Funded(Session):
         super().__init__({"mode": "demo", "epic": name}, broker, clock)
         self.keep = {k: broker.find(v) for k, v in HOLD.items()} if self.r["hold"] else {}
         self.f = config.STATE / f"funded_{broker.login}.json"     # a new login (after passing or a payout) starts a fresh record
-        self.s = json.loads(self.f.read_text(encoding="utf8")) if self.f.exists() else {"deal": None, "day": None, "high": self.o["start_balance"], "days": {}, "made": 0.0, "hold": {}}
+        self.s = daytrader.notes(self.f, {"deal": None, "day": None, "high": self.o["start_balance"], "days": {}, "made": 0.0, "hold": {}})
+
+    def mine(self):
+        """Its own position carries its own mark, so one that is missing from the notes (power cut, late reply) is picked up again. Two, or one without a stop, are closed."""
+        own = [p for p in self.b.positions(self.x["epic"]) if p["mine"]]
+        if len(own) > 1 or own and not own[0]["stop"]:
+            for p in own:
+                self.b.close(p["id"])
+            self.s.update(deal=None, done=True)
+            self.save()
+            journal.tell(f"The bot closed {len(own)} Nasdaq position(s) of its own, because there was more than one or the stop was missing. It trades again tomorrow.")
+        elif own and own[0]["id"] != self.s["deal"]:
+            self.s["deal"] = own[0]["id"]
+            self.save()
+            self.log("sameday_found", deal=own[0]["id"], size=own[0]["size"])
+        return super().mine()
 
     # ------------------------------------------------ limits
     def left(self, equity):
@@ -129,6 +144,8 @@ class Funded(Session):
         b, day = self.o["start_balance"], self.s["day"]
         self.s["days"][day] = round(equity - self.s["day_equity"], 2)
         self.s["high"], self.s["closed_day"] = max(self.s["high"], equity), day
+        if not self.s.get("decided") and not self.s["done"]:
+            journal.tell(f"The bot could not decide anything on {day}: it was started too late, or MetaTrader gave it no live prices or too little history. Check that this computer's clock is right and run '1 check funded account'.")
         gain, note, worth = equity / b - 1, None, self.worth(self.b.account())
         if self.left(worth) < SPENT * b and self.left(equity) < 2 * SPENT * b:
             note = self.s["finished"] = "THIS ACCOUNT IS SPENT: almost nothing is left above the firm's loss limit, so the bot has stopped. Decide whether to buy another test or stop here."
@@ -160,6 +177,14 @@ class Funded(Session):
             return False
         return True
 
+    def missed_days(self, today):
+        """Tell the owner when the bot did not run, for example because the computer was off."""
+        if self.s["day"]:
+            d0 = date.fromisoformat(self.s["day"])
+            n = sum(trading_day(d0 + timedelta(days=i)) for i in range(1, (today - d0).days))
+            if n:
+                journal.tell(f"The bot did not run on {n} trading day{'s' * (n > 1)} since {d0}. The stops stayed with the broker, but nothing was traded. This computer must be on, and logged in to Windows and MetaTrader, from 1:15pm to 9pm UK time.")
+
     # ------------------------------------------------ the day
     def step(self):
         now = self.now()
@@ -179,8 +204,7 @@ class Funded(Session):
             return "finished"
         if not in_hours:
             if open_day and s.CLOSE < k < s.CLOSE + 5 and self.keep and self.s["day"] == str(now.date()) and not self.s.get("held") and not self.s["done_all"] and a["can_trade"]:
-                self.look_after_holdings(self.bank_gains(a))
-                self.s["held"] = True
+                self.s["held"] = self.look_after_holdings(self.bank_gains(a))      # once, but again a minute later if anything went wrong
                 self.save()
             if k >= s.CLOSE + 4 or self.s["day"] != str(now.date()) or self.s.get("held") or not self.keep:
                 self.finish_day(self.b.account()["equity"])
@@ -188,6 +212,7 @@ class Funded(Session):
         if not a["can_trade"]:
             raise RuntimeError("Automatic trading is switched off in MetaTrader. Turn on the Algo Trading button.")
         if self.s["day"] != str(now.date()):
+            self.missed_days(now.date())
             self.finish_day(a["equity"])
             if self.s.get("finished"):
                 return "finished"
@@ -197,7 +222,7 @@ class Funded(Session):
                 self.s.update(day=str(now.date()), day_equity=a["equity"], closed_day=str(now.date()), done=True, done_all=True, slot=None, made=0.0, held=True)
                 self.save()
                 return "waiting for payout"
-            self.s.update(day=str(now.date()), day_equity=a["equity"], slot=None, done=False, done_all=False, made=0.0, held=False)
+            self.s.update(day=str(now.date()), day_equity=a["equity"], slot=None, done=False, done_all=False, made=0.0, held=False, decided=False, refused=0)
             self.save()
         if self.s["done_all"]:
             return "done for today"
@@ -233,8 +258,9 @@ class Funded(Session):
             if p:
                 self.flatten(p, "signal changed")
             if want and not (now.weekday() == 4 and slot >= FRIDAY):
-                self.put_on(want, m, cap + self.s["made"], self.shrink(self.worth(a)) * big)
-        self.s["slot"] = slot
+                if self.put_on(want, m, cap + self.s["made"], self.shrink(self.worth(a)) * big) is False:
+                    return "order refused"                       # the next step tries again, for as long as the signal counts as fresh
+        self.s.update(slot=slot, decided=self.s.get("decided") or usual is not None)
         self.save()
         self.log("funded", day=self.s["day"], slot=slot, want=want, price=(m["bid"] + m["offer"]) / 2, equity=a["equity"], left=round(self.left(self.worth(a)), 2))
         return "long" if want > 0 else "short" if want < 0 else "flat"
@@ -250,12 +276,13 @@ class Funded(Session):
         stop = min(room / (n * v), 0.05 * price)                  # the stop sits where the day's allowance runs out
         try:
             deal, level = self.b.open(self.x["epic"], want * n, stop)
-        except Exception as e:
-            left = [p for p in self.b.positions(self.x["epic"]) if p.get("mine")]
-            for p in left:
-                self.b.close(p["id"])
-            journal.halt(f"Order problem: {e}. {len(left)} position(s) closed. Check the account by hand.")
-            return
+        except Exception as e:                                   # nothing was opened, or mine() finds it in the next step
+            self.s["refused"] = self.s.get("refused", 0) + 1
+            self.save()
+            self.log("sameday_problem", note=f"order refused: {e}"[:300])
+            if self.s["refused"] == 3:
+                journal.tell(f"MetaTrader has refused three orders today: {e}. The bot keeps trying. Check the firm's dashboard for a message.")
+            return False
         self.s["deal"] = deal
         self.note_trade()
         self.save()
@@ -276,8 +303,8 @@ class Funded(Session):
         return self.worth(a)
 
     def look_after_holdings(self, equity):
-        """Once a day, just before the US close. Buys, resizes when a quarter off, and waits for a 20-day high after a stop."""
-        b, q = self.o["start_balance"], self.shrink(equity)
+        """Once a day, just before the US close. Buys, resizes when a quarter off, and waits for a 20-day high after a stop. True when all went well."""
+        b, q, ok = self.o["start_balance"], self.shrink(equity), True
         for name, epic in self.keep.items():
             try:
                 m, c, h = self.b.market(epic), self.b.daily(epic), self.holdings(name)
@@ -287,6 +314,7 @@ class Funded(Session):
                     self.log("hold_stopped", market=epic)
                 if not m["open"] or not 0 < m["offer"] - m["bid"] < 0.001 * m["bid"]:
                     self.log("sameday_problem", note=f"{epic}: no live price, so the holding was left as it is")
+                    ok = False
                     continue
                 v, price = self.b.value_per_point(), m["offer"]
                 if mem["out"] and m["bid"] >= max(c[-19:]):
@@ -315,24 +343,41 @@ class Funded(Session):
                             self.b.set_stop(x["id"], epic, stop)
                 mem["in"] = bool(h)
             except Exception as e:
-                for x in self.holdings(name):
+                ok = False
+                self.log("sameday_error", error=f"{epic}: {type(e).__name__}: {e}"[:300])
+                h = self.holdings(name)
+                for x in h:
                     if not x["stop"]:
                         self.b.close(x["id"])                       # never leave a holding without a stop
-                self.log("sameday_error", error=f"{epic}: {type(e).__name__}: {e}"[:300])
+                self.s["hold"].setdefault(name, {"out": False})["in"] = any(x["stop"] for x in h)
+        return ok
+
+
+def connect():
+    from . import broker_mt5
+    return broker_mt5.MT5()
 
 
 def run(c, broker=None, **kw):
     if broker is None:
-        from .broker_mt5 import MT5
-        broker = MT5()
+        try:
+            broker = connect()
+        except Exception as e:                                   # Windows starts this again every ten minutes, so say it once a day
+            f, today = config.STATE / "could_not_start.txt", str(date.today())
+            if not f.exists() or f.read_text(encoding="utf8") != today:
+                config.STATE.mkdir(parents=True, exist_ok=True)
+                f.write_text(today, encoding="utf8")
+                journal.tell(f"The funded-account bot could not start: {e} It tries again every ten minutes until 9pm.")
+            raise
+        if sys.platform == "win32":                              # no sleep while the bot runs. Windows forgets this when the program ends
+            import ctypes
+            ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     return daytrader.loop(Funded(c, broker, kw.pop("clock", None)), **kw)
 
 
 def check(c, broker=None):
     """Looks, and never trades: is everything ready?"""
-    if broker is None:
-        from .broker_mt5 import MT5
-        broker = MT5()
+    broker = broker or connect()
     t = Funded(c, broker)
     b, a, m = t.o["start_balance"], broker.account(), broker.market(t.x["epic"])
     v, mid = broker.value_per_point(), (m["bid"] + m["offer"]) / 2

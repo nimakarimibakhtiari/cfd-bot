@@ -1,5 +1,5 @@
 """Runs the same-day method: once a day on free prices with pretend money, or through the session on a Capital.com account."""
-import json, time
+import json, os, shutil, time
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 import numpy as np
@@ -136,6 +136,16 @@ def lucid(days, micros=1):
 
 # ---------------------------------------------------------------- a Capital.com account
 
+def notes(f, fresh):
+    """The bot's notes. A power cut can leave the file empty, so there is always a copy of the one before."""
+    for x in (f, f.with_suffix(".bak")) if f.exists() else ():
+        try:
+            return dict(json.loads(x.read_text(encoding="utf8")))
+        except (ValueError, TypeError, OSError):
+            continue
+    return fresh
+
+
 class Session:
     """One trading day on one account. step() is called about once a minute and decides everything from the clock, so a restart picks up where it was."""
 
@@ -143,13 +153,18 @@ class Session:
         self.x, self.b = settings({"sameday": cfg}), broker
         self.now = clock or (lambda: datetime.now(NY))
         self.f = config.STATE / f"sameday_{broker.env}.json"
-        self.s = json.loads(self.f.read_text(encoding="utf8")) if self.f.exists() else {"deal": None, "start_equity": None, "day": None}
+        self.s = notes(self.f, {"deal": None, "start_equity": None, "day": None})
         self.hist = hist
 
     def save(self):
         config.STATE.mkdir(parents=True, exist_ok=True)
         t = self.f.with_suffix(".tmp")
-        t.write_text(json.dumps(self.s, indent=1), encoding="utf8")
+        with t.open("w", encoding="utf8") as h:
+            h.write(json.dumps(self.s, indent=1))
+            h.flush()
+            os.fsync(h.fileno())
+        if notes(self.f, None):
+            shutil.copyfile(self.f, self.f.with_suffix(".bak"))
         t.replace(self.f)
 
     def log(self, kind, **k):
@@ -289,19 +304,24 @@ def loop(t, sleep=time.sleep):
             last, errors = t.step(), 0
         except Exception as e:
             errors += 1
-            t.log("sameday_error", error=f"{type(e).__name__}: {e}"[:300])
+            if errors <= 5 or errors % 20 == 0:
+                t.log("sameday_error", error=f"{type(e).__name__}: {e}"[:300])
             last = f"error: {e}"
             if errors == 5:
-                journal.tell(f"The bot has failed five times in a row: {e}. Check that MetaTrader is open and logged in, and look at any open trade yourself.")
-            if errors >= 5 and not t.s["deal"]:
-                break                                            # holding nothing, so giving up is safe. With a position open it keeps trying to get out
+                journal.tell(f"The bot has failed five times in a row: {e}. It keeps trying until the US close. Check that MetaTrader is open and logged in, and look at any open trade yourself.")
+            if hasattr(broker, "reconnect"):
+                broker.reconnect()
         now = t.now()
         k = now.hour * 60 + now.minute - 570
         if (k >= s.CLOSE + 4 or not trading_day(now.date()) or last == "halted") and not t.s["deal"]:
             break
         sleep(20 if k % s.STEP >= s.STEP - 1 or t.s["deal"] else 45)
     if t.s["day"] == str(t.now().date()):
-        t.log("sameday_end", day=t.s["day"], equity=t.b.account()["equity"], errors=errors)
+        try:
+            equity = t.b.account()["equity"]
+        except Exception:
+            equity = None
+        t.log("sameday_end", day=t.s["day"], equity=equity, errors=errors)
     return {"result": last, "broker": broker.name, "day": t.s["day"]}
 
 
