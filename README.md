@@ -53,9 +53,13 @@ Simulated over two years, in pounds after fees, pot never topped up. "Half the p
 
 The computer must be awake from 1:15pm to 9pm UK time.
 
-What the bot does by itself: never risks more than 1.2% of the account on a same-day trade, keeps all stops together under 3%, keeps the same size in every stage, trades 6 minutes after the half hour to stay clear of big news, shrinks near the loss line, closes everything the moment a test target is reached, closes everything when a payout is due and waits for you to ask for it, and says when an account is as good as lost. It refuses real-money accounts.
+What the bot does by itself: never risks more than 1.2% of the account on a same-day trade, keeps all stops together under 3%, keeps the same size in every stage, trades 6 minutes after the half hour to stay clear of big news, shrinks near the loss line, closes everything the moment a test target is reached, closes everything when a payout is due and waits for you to ask for it, says when an account is as good as lost, and puts a message on the screen for each of these and whenever it stops. It refuses real-money accounts.
 
 Research: `research/swapfree.py`, `swapfree_accounts.py` and `final_plan.py`. Tried and left out: trend-following on 15 cash markets without fees (too weak in 2016–2024), and six share indices plus gold at the same risk (not better in every period).
+
+**Version 2.0 through whole accounts on real minute prices** (13 starts, 2007–2019, one test each, on Nasdaq, S&P and gold minutes): 69% passed both phases, 62% were paid, average $1,436 over two years, deepest day -4.5% against the 5% limit, no faults.
+
+**Round 3, 1 January 2027: 14 more ideas, none kept.** Holding shares only overnight, the Nasdaq only overnight, gold only outside New York hours, taking payouts later, leaving a cushion in, FundedNext's cheaper Lite accounts and paid extras, Bitcoin and Ether trend (2.6, 1.3, 0.8, then 0.05 since May 2024), turn of the month, the run-up to Fed meetings, currencies in their own daytime, and bigger positions. A first account of 25K instead of 15K is a choice, not an improvement: with £300 the average goes from £23 to £35 a month, and the chance of losing most of it from 27% to 41%.
 
 ### How the same-day method has done
 

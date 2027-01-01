@@ -291,6 +291,8 @@ def loop(t, sleep=time.sleep):
             errors += 1
             t.log("sameday_error", error=f"{type(e).__name__}: {e}"[:300])
             last = f"error: {e}"
+            if errors == 5:
+                journal.tell(f"The bot has failed five times in a row: {e}. Check that MetaTrader is open and logged in, and look at any open trade yourself.")
             if errors >= 5 and not t.s["deal"]:
                 break                                            # holding nothing, so giving up is safe. With a position open it keeps trying to get out
         now = t.now()

@@ -1,5 +1,5 @@
 """Append-only record of everything the bot saw, wanted and did, plus the halt switch."""
-import json
+import json, subprocess, sys
 from datetime import datetime, timezone
 from . import config
 
@@ -12,6 +12,16 @@ def write(kind, **data):
     config.STATE.mkdir(parents=True, exist_ok=True)
     with (config.STATE / "journal.jsonl").open("a", encoding="utf8") as f:
         f.write(json.dumps({"at": now().isoformat(), "kind": kind, **data}, default=float) + "\n")
+
+
+def tell(text):
+    """A message box that stays on the screen until the owner clicks it. Windows only, and the bot carries on meanwhile."""
+    write("told_owner", text=text)
+    if sys.platform == "win32":
+        try:
+            subprocess.Popen([sys.executable, "-c", "import ctypes, sys; ctypes.windll.user32.MessageBoxW(0, sys.argv[1], 'Trading bot', 0x40 | 0x1000)", text], creationflags=0x08000000)
+        except OSError:
+            pass
 
 
 def read(kind=None, last=None):
@@ -31,6 +41,7 @@ def halt(reason):
     if not halted():
         (config.STATE / "HALT").write_text(f"{now().isoformat()} {reason}", encoding="utf8")
         write("halt", reason=reason)
+        tell(f"The bot has stopped: {reason}")
 
 
 def resume():

@@ -175,3 +175,10 @@ def test_check_never_trades_and_pretend_scores():
 
 def test_server_clock_is_told_apart_from_new_york_time():
     f, c, x = start(); b = x.b.bars("NDX100", c()); assert str(b.index[-1]) == f"{DAY} 10:00:00"
+
+
+def test_tells_the_owner_about_payouts_spent_accounts_and_repeated_faults(monkeypatch):
+    said = []; monkeypatch.setattr(journal, "tell", said.append)
+    f, c, x = start("10:20", stage="funded"); x.step(); x.s["days"] = {"2026-12-10": 50.0}; f.balance += .05 * B; x.finish_day(f.account_info().equity); assert "payout" in said[-1]
+    f, c, x = start("10:20"); x.step(); f.balance = .90 * B + 60; x.finish_day(f.balance); assert "SPENT" in said[-1]
+    f, c, x = start(); f.algo = False; n = iter(range(20)); ticks = lambda _: c.set(f"10:{10 + next(n)}"); out = dt.loop(x, ticks); assert "five times" in said[-1] and "error" in out["result"]

@@ -135,6 +135,8 @@ class Funded(Session):
             self.s.update(paused=day, paused_at=self.b.account()["balance"])
             note = f"The account is up {100 * gain:.1f}% and everything is closed. Ask for the payout on the firm's dashboard now. The bot waits up to 3 trading days, or until the money has left the account."
         self.save()
+        if note:
+            journal.tell(note)
         self.log("funded_day", day=day, equity=equity, change=self.s["days"][day], gain=round(gain, 4), traded_days=self.traded(), note=note)
 
     def pay_due(self, day):
