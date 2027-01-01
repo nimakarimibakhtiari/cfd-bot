@@ -19,6 +19,9 @@ RULES = {
 SAFETY = 0.8                                     # stop at 80% of every limit
 LARGEST = 5.0                                    # never more than five times the account, however calm the market
 LATE = 6                                         # minutes after the half hour. FundedNext counts only part of any profit made within 5 minutes of big news
+SPENT = 0.005                                    # with less than this share of the account left above the limit, the account is as good as lost
+NEAREST = 0.004                                  # the stop is never closer than this share of the price; the position shrinks instead
+CUSHION = 0.001                                  # past the target by this share of the account before closing, to cover the cost of getting out
 FRIDAY = 330                                     # from 15:00 New York on a Friday: hold or close, never open
 NAMES = ("NDX100", "US100.cash", "US100", "NAS100", "USTEC", "NAS100.cash", "USTECH100")
 DEFAULTS = {"rules": "fundednext-2step", "stage": "phase1", "symbol": "auto", "start_balance": 6000}
@@ -61,6 +64,14 @@ class Funded(Session):
         d = [v for v in self.s["days"].values()]
         return not self.r["best_day"] or bool(d) and max(d) <= self.r["best_day"] * (balance - self.o["start_balance"]) + 1e-9
 
+    def at_target(self, equity):
+        """A test only needs the target once, so take it the moment it is there. In simulation this raised the chance of finishing ahead in every period."""
+        o, b = self.o, self.o["start_balance"]
+        if o["stage"] == "funded" or equity < b * (1 + self.r["targets"][o["stage"]] + CUSHION):
+            return False
+        traded = sum(v != 0 for d, v in self.s["days"].items() if d != self.s["day"]) + 1
+        return traded >= self.r["min_days"] and (not self.r["best_day"] or max([*self.s["days"].values(), equity - self.s["day_equity"]]) <= self.r["best_day"] * (equity - b))
+
     def finish_day(self, balance):
         """Once flat: write down the day and check for the target or a payout."""
         if self.s["day"] in (None, self.s.get("closed_day")):
@@ -68,7 +79,9 @@ class Funded(Session):
         self.s["days"][self.s["day"]] = round(balance - self.s["day_equity"], 2)
         self.s["high"], self.s["closed_day"] = max(self.s["high"], balance), self.s["day"]
         gain, traded, note = balance / self.o["start_balance"] - 1, sum(v != 0 for v in self.s["days"].values()), None
-        if self.o["stage"] != "funded":
+        if self.limits(balance)[1] < SPENT * self.o["start_balance"]:
+            note = self.s["finished"] = "THIS ACCOUNT IS SPENT: almost nothing is left above the firm's loss limit, so the bot has stopped. Decide whether to buy another test or stop here."
+        elif self.o["stage"] != "funded":
             if gain >= self.r["targets"][self.o["stage"]] and traded >= self.r["min_days"] and self.even(balance):
                 note = self.s["finished"] = "PASSED this stage. Nothing more is traded on this account. Look at the firm's dashboard for the next login."
         elif gain > 0.01 and self.even(balance) and (date.fromisoformat(self.s["day"]) - date.fromisoformat(min(self.s["days"]))).days >= self.r["first_pay"]:
@@ -111,6 +124,12 @@ class Funded(Session):
             self.s["done"] = True
             self.save()
             return "done for today"
+        if p and self.at_target(a["equity"]):
+            self.flatten(p, "target reached")
+            self.s["done"] = True
+            self.finish_day(self.b.account()["balance"])
+            self.save()
+            return "finished" if self.s.get("finished") else "done for today"
         slot = ((k - LATE) // s.STEP) * s.STEP
         if slot not in s.SLOTS or slot == self.s["slot"] or k - LATE - slot > 4:
             return "waiting"
@@ -134,8 +153,9 @@ class Funded(Session):
         v = self.b.value_per_point()
         price = m["offer"] if want > 0 else m["bid"]
         n = s.size(self.o["start_balance"], price, v, min(self.r["size"][self.o["stage"]] * big, LARGEST), m["step"], m["smallest"])
+        n = s.size(1, 1, 1, min(n, room / (v * NEAREST * price)), m["step"], m["smallest"])
         stop = min(room / (n * v), 0.05 * price) if n else 0      # the stop sits where the day's allowance runs out
-        if not n or stop < 0.0025 * price:
+        if not n:
             self.log("sameday_problem", note="no trade: too little room left today, or the smallest size is too big")
             return
         try:

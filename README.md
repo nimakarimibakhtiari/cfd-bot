@@ -15,16 +15,19 @@ Simulated with this bot's own rules. £200 is never topped up, failed tests are 
 
 | History used | Ever paid | Finish ahead | Lose most of the £200 | Average a month | Months with money in |
 |---|---|---|---|---|---|
-| Half the past edge (the fair guess) | 73% | 53% | 38% | £9 | 13% |
-| Real order, every start 2005–2025 | 87% | 64% | 21% | £17 | 19% |
-| Since May 2024 only | 71% | 51% | 38% | £7 | 12% |
-| Real order, costs doubled | 81% | 56% | 36% | £11 | 15% |
-| No edge at all | 62% | 40% | 50% | £3 | 9% |
+| Half the past edge (the fair guess) | 81% | 62% | 29% | £13 | 15% |
+| The same, never moving up from 6K | 81% | 71% | 20% | £10 | 15% |
+| Real order, every start 2005–2025 | 90% | 73% | 13% | £25 | 22% |
+| Since May 2024 only | 79% | 59% | 32% | £12 | 14% |
+| Real order, costs doubled | 86% | 63% | 25% | £14 | 17% |
+| No edge at all | 70% | 47% | 44% | £6 | 11% |
 
-- **It is not a monthly wage.** Nobody in 4,000 simulated runs was paid every month. The middle wait for the first money was 10 months.
+**The bot's own code, run through 39 whole accounts on real minute prices (one test each, starting 2016–2025):** 62% passed both phases and 59% were paid at least once. The average was $598 over two years. No day broke the limit (deepest -4.0%, limit 5%). Starts in 2016 and 2019 were never paid, and only 1 of 4 in 2025 was.
+
+- **It is not a monthly wage.** Nobody in 4,000 simulated runs was paid every month. The middle wait for the first money was 9 months.
 - These figures flatter it. They assume the firm always pays and never changes a rule.
 - Position size was picked on 2005–2020. My first rule was "highest average", which chose a setting where about 7 in 10 lost most of the £200, so I changed it to "best chance of finishing ahead".
-- Same £200 elsewhere, half the past edge: FTMO 2-Step 46% finish ahead, FTMO 1-Step 41%, LucidFlex 50K 25%.
+- Same £200 elsewhere, half the past edge: FTMO 2-Step 50% finish ahead. Before the close-at-target change, FTMO 1-Step 41% and LucidFlex 50K 25%.
 - **Check the nationality rule before paying.** FTMO refuses nationals of Iran, Syria, Myanmar and North Korea unless they live in the EEA, which the UK is not in. The5ers bars citizens of about 30 countries. FundedNext's CFD terms bar people living in Iran but do not list its citizens.
 
 ### Set it up (Windows)
@@ -37,7 +40,7 @@ Simulated with this bot's own rules. £200 is never topped up, failed tests are 
 
 The computer must be awake from 1:15pm to 9pm UK time. Every trade has a stop held at the broker, but if the computer dies mid-trade, close the position by hand before 9pm.
 
-What the bot does by itself: stops for the day at 80% of each limit, risks at most 80% of what is left before the 10% line, keeps funded risk under 3%, trades 6 minutes after the half hour to stay clear of big news, opens nothing after 3pm New York on Fridays, stops when the target is reached, and says when a payout can be asked for. It refuses real-money accounts.
+What the bot does by itself: stops for the day at 80% of each limit, risks at most 80% of what is left before the 10% line, keeps funded risk under 3%, trades 6 minutes after the half hour to stay clear of big news, opens nothing after 3pm New York on Fridays, closes the moment a test target is reached, says when an account is as good as lost, and says when a payout can be asked for. It refuses real-money accounts.
 
 ### How the same-day method has done
 
@@ -49,7 +52,9 @@ Return per unit of risk (Sharpe ratio) after costs, deciding 6 minutes past the 
 
 It comes from a published study of 2007–2024 (Zarattini, Aziz and Barbon), and **has been much weaker since that study was published**. The bot's own code was replayed minute by minute on real prices and matched the research (correlation 0.97 for 2016–2026), as long as the spread is scaled to the price. Charged at today's 1.8 points on 2016–2020 prices, most of the gain in those years disappears, so a wide spread matters.
 
-Tried and left out: the same method on the S&P 500 and 25 other markets, the last half hour, opening-range breakouts, buying weak closes, splitting the trade over six decision minutes, and the study's average-price exit (better at normal costs, not at doubled ones).
+Tried and left out: the same method on the S&P 500 and 25 other markets, the last half hour, opening-range breakouts, buying weak closes, splitting the trade over six decision minutes, the study's average-price exit (better at normal costs, not at doubled ones), and shrinking trades as the loss limit gets closer (fewer wins, no safer overall).
+
+Kept: closing the moment a test target is reached. It raised the chance of finishing ahead in all six checks, for example from 53% to 59% on 2005–2020 at half the edge.
 
 ### AlgoXFlow's Discord alerts
 

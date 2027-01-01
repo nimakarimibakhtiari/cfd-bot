@@ -77,6 +77,23 @@ def test_stops_for_good_when_the_target_is_reached_but_only_after_enough_days():
     c.set("10:06", "2027-01-07"); f.tick(f.open_ * 1.03); assert x.step() == "finished" and not f.orders
 
 
+def test_closes_the_moment_the_target_is_reached_if_enough_days_are_traded():
+    for days, want in ((4, "finished"), (2, "waiting")):
+        f, c, x = start(); f.balance = 6400.0; x.s["days"] = {f"2026-12-2{d}": 100.0 for d in range(1, days + 1)}; f.tick(f.open_ * 1.02); assert x.step() == "long"
+        c.set("10:20"); f.tick(f.price * 1.009); assert f.account_info().equity > 6000 * 1.081 and x.step() == want
+        assert bool(f.pos) == (want == "waiting") and ("PASSED" in x.s.get("finished", "")) == (want == "finished")
+        if want == "finished": c.set("11:06"); assert x.step() == "finished" and not f.pos and f.balance >= 6480
+    f, c, x = start(stage="funded"); f.balance = 6600.0; x.s["days"] = {f"2026-12-2{d}": 150.0 for d in range(1, 6)}; f.tick(f.open_ * 1.02); x.step(); c.set("10:20"); f.tick(f.price * 1.009); assert x.step() == "waiting" and f.pos
+
+
+def test_a_nearly_lost_account_trades_smaller_then_is_called_spent():
+    f, c, x = start(); f.balance = 5400 + 45.0; f.tick(f.open_ * 1.02); assert x.step() == "long"
+    p = list(f.pos.values())[0]; assert p.price_open - p.sl >= 0.0039 * p.price_open and (p.price_open - p.sl) * p.volume <= 0.8 * 45 + 1
+    f.tick(f.open_ * 0.99); assert not f.pos and f.balance > 5400
+    c.set("15:56"); x.step(); assert "SPENT" in x.s["finished"]
+    c.set("10:06", "2027-01-07"); assert x.step() == "finished" and len(f.orders) == 1
+
+
 def test_says_when_a_payout_can_be_asked_for():
     f, c, x = start("15:56", stage="funded"); x.s.update(day=DAY, day_equity=6150.0, days={"2026-12-10": 50.0}); f.balance = 6200.0; x.step()
     assert "payout" in (config.STATE / "journal.jsonl").read_text().splitlines()[-1]
