@@ -9,38 +9,53 @@ Two methods, plus a connector that lets Claude see their signals, search X throu
 
 ## The funded-account plan (1 January 2027)
 
-**FundedNext Stellar 2-Step, 6K, for someone starting with £200.** Targets 8% then 5%, at most 5% lost in a day and 10% in total, own bots allowed under $50K with a $5 add-on.
+Two methods on one account that charges **no overnight fee**:
 
-Simulated with this bot's own rules. £200 is never topped up, failed tests are bought again while it lasts, and rewards can pay for a bigger account. Two years, in pounds after fees:
+1. **Same-day Nasdaq:** 1.5 times the account on a normal day, always out before the US close, at most 1.2% of the account lost in a session.
+2. **Holding the S&P 500 and gold for weeks:** sized to 10% yearly risk, each closed after losing 0.8% of the account from its entry, then left alone until a new 20-day high.
 
-| History used | Ever paid | Finish ahead | Lose most of the £200 | Average a month | Months with money in |
-|---|---|---|---|---|---|
-| Half the past edge (the fair guess) | 81% | 62% | 29% | £13 | 15% |
-| The same, never moving up from 6K | 81% | 71% | 20% | £10 | 15% |
-| Real order, every start 2005–2025 | 90% | 73% | 13% | £25 | 22% |
-| Since May 2024 only | 79% | 59% | 32% | £12 | 14% |
-| Real order, costs doubled | 86% | 63% | 25% | £14 | 17% |
-| No edge at all | 70% | 47% | 44% | £6 | 11% |
+On normal CFD accounts the overnight fee eats the second one. Two firms sell accounts without it: **FundedNext Stellar 2-Step with the Swap-Free and EA add-ons**, and **Fintokei ProTrader Swing**.
 
-**The bot's own code, run through 39 whole accounts on real minute prices (one test each, starting 2016–2025):** 62% passed both phases and 59% were paid at least once. The average was $598 over two years. No day broke the limit (deepest -4.0%, limit 5%). Starts in 2016 and 2019 were never paid, and only 1 of 4 in 2025 was.
+Simulated over two years, in pounds after fees, pot never topped up. "Half the past edge" is the fair guess.
 
-- **It is not a monthly wage.** Nobody in 4,000 simulated runs was paid every month. The middle wait for the first money was 9 months.
-- These figures flatter it. They assume the firm always pays and never changes a rule.
-- Position size was picked on 2005–2020. My first rule was "highest average", which chose a setting where about 7 in 10 lost most of the £200, so I changed it to "best chance of finishing ahead".
-- Same £200 elsewhere, half the past edge: FTMO 2-Step 50% finish ahead. Before the close-at-target change, FTMO 1-Step 41% and LucidFlex 50K 25%.
-- **Check the nationality rule before paying.** FTMO refuses nationals of Iran, Syria, Myanmar and North Korea unless they live in the EEA, which the UK is not in. The5ers bars citizens of about 30 countries. FundedNext's CFD terms bar people living in Iran but do not list its citizens.
+| | Ever paid | Finish ahead | Lose most of the pot | Average a month |
+|---|---|---|---|---|
+| **£300, FundedNext 15K, half the past edge** | 67% | 60% | 26% | £25 |
+| The same, real order, starts 2005–2025 | 81% | 77% | 8% | £44 |
+| The same, since May 2024 | 73% | 64% | 26% | £29 |
+| The same, no edge at all | 48% | 40% | 46% | £8 |
+| £200, FundedNext 15K, half the past edge | 58% | 53% | 44% | £23 |
+| £200, FundedNext 6K, half the past edge | 69% | 53% | 30% | £10 |
+| £300, Fintokei 10K, half the past edge | 65% | 47% | 32% | £10 |
+| £200, Fintokei 5K, half the past edge | 65% | 41% | 38% | £4 |
+
+- **The average hides the shape.** With £300 on the 15K, the middle person is £284 up after two years, a quarter lose £247 or more, and a quarter make £1,196 or more. Money comes in during about 1 month in 8. The middle wait for the first payout is 11 months, and 2% are paid within 3.
+- Once a 25K account is funded, the average is about £128 a month in the first year at half the edge. Only 30% of those accounts last the year.
+- Both methods together: return per unit of risk 0.54, 0.31, 1.34, 1.31 and 0.61 over 2005–10, 2011–15, 2016–20, 2021–Apr 2024 and May 2024–2026. Worst fall 22% at full size. 2009, 2014, 2022 and 2026 were down years.
+- Gold and US shares did very well in these years. Halving the edge is meant to allow for that, and it may not be enough.
+- The figures assume the firm always pays and never changes a rule. Fintokei's 10K and 20K prices are estimates.
+
+**An earlier version of this plan, from the same day, broke a rule.** It put its stop at 80% of the daily limit and used bigger trades in the test than afterwards. FundedNext lists risking all or nearly all of the daily limit on one trade as gambling. Kept inside the rules, that Nasdaq-only version has about a 39% chance of finishing ahead on £200, not 62%.
+
+### Before paying
+
+- **Nationality.** Fintokei and The5ers refuse citizens of Iran and some other countries, and FTMO refuses nationals of Iran, Syria, Myanmar and North Korea without EEA residency. FundedNext's CFD terms bar people living in Iran and do not list its citizens. Ask in writing if it could apply.
+- **Ask FundedNext in writing** whether holding the S&P and gold for weeks with stops is fine on a swap-free account. Its rules ban "one-sided betting" with no exit strategy. This plan has exits, but they decide.
+- **Public code.** Fintokei bans public bots, and FundedNext caps one strategy across everyone using it. A public repository is a risk at both.
 
 ### Set it up (Windows)
 
-1. **Start with a free demo, not the paid test.** Open a $6,000 MetaTrader 5 demo with a UK-regulated broker that offers the Nasdaq 100, install MetaTrader 5 and log in yourself. The bot never sees the password. FundedNext's own free trial bans bots, so it cannot be used for this. Move to the paid test only after the demo has run for at least 10 trading days without faults.
+1. **Start with a free demo, not the paid test.** Open a $15,000 MetaTrader 5 demo with a UK-regulated broker that offers the Nasdaq 100, S&P 500 and gold, and log in yourself. The bot never sees the password. FundedNext's own free trial bans bots. A broker's demo charges overnight fees, so the two holdings will look a little worse there.
 2. Turn on **Algo Trading** in MetaTrader's toolbar.
-3. Put the account size and stage in `config.toml` under `[funded]`.
-4. Double-click `windows\1 check funded account.cmd`. It looks at the account and says what is missing. It never trades.
-5. Double-click `windows\2 start every weekday.cmd` to run it every weekday. `3 stop.cmd` stops it.
+3. Check the rules, stage and account size in `config.toml` under `[funded]`.
+4. Double-click `windows\1 check funded account.cmd`. It says what is missing and never trades.
+5. Double-click `windows\2 start every weekday.cmd`. `3 stop.cmd` stops it. Open holdings keep their stops at the broker.
 
-The computer must be awake from 1:15pm to 9pm UK time. Every trade has a stop held at the broker, but if the computer dies mid-trade, close the position by hand before 9pm.
+The computer must be awake from 1:15pm to 9pm UK time.
 
-What the bot does by itself: stops for the day at 80% of each limit, risks at most 80% of what is left before the 10% line, keeps funded risk under 3%, trades 6 minutes after the half hour to stay clear of big news, opens nothing after 3pm New York on Fridays, closes the moment a test target is reached, says when an account is as good as lost, and says when a payout can be asked for. It refuses real-money accounts.
+What the bot does by itself: never risks more than 1.2% of the account on a same-day trade, keeps all stops together under 3%, keeps the same size in every stage, trades 6 minutes after the half hour to stay clear of big news, shrinks near the loss line, closes everything the moment a test target is reached, closes everything when a payout is due and waits for you to ask for it, and says when an account is as good as lost. It refuses real-money accounts.
+
+Research: `research/swapfree.py`, `swapfree_accounts.py` and `final_plan.py`. Tried and left out: trend-following on 15 cash markets without fees (too weak in 2016–2024), and six share indices plus gold at the same risk (not better in every period).
 
 ### How the same-day method has done
 
