@@ -77,7 +77,7 @@ Simulated over two years, in pounds after fees, pot never topped up. "Half the p
 
 The computer must be on, with you logged in to Windows, from 1:15pm to 9pm UK time. The bot stops it from falling asleep by itself, but closing a laptop's lid can still do that. **The worst thing to do is switch it off while a Nasdaq trade is open:** the stop stays with the broker, but the trade then runs overnight, and a price jump can go past the stop.
 
-What the bot does by itself: never risks more than 1.2% of the account on a same-day trade, keeps all stops together under 3%, keeps the same size in every stage, trades 6 minutes after the half hour to stay clear of big news, shrinks near the loss line, closes everything the moment a test target is reached, closes everything when a payout is due and waits for you to ask for it, says when an account is as good as lost, and puts a message on the screen for each of these and whenever it stops. After a refused order, a lost connection, a MetaTrader restart or a crash it carries on by itself. It tells you when it missed days or could not get prices. It refuses real-money accounts.
+What the bot does by itself: never risks more than 1.2% of the account on a same-day trade, keeps all stops together under 3%, keeps the same size in every stage, decides 6 minutes after the half hour to stay clear of big news and trades 3 minutes later, shrinks near the loss line, closes everything the moment a test target is reached, closes everything when a payout is due and waits for you to ask for it, says when an account is as good as lost, and puts a message on the screen for each of these and whenever it stops. After a refused order, a lost connection, a MetaTrader restart or a crash it carries on by itself. It notices when MetaTrader's Algo Trading button is off. It tells you when it missed days or could not get prices. It refuses real-money accounts.
 
 Research: `research/swapfree.py`, `swapfree_accounts.py` and `final_plan.py`. Tried and left out: trend-following on 15 cash markets without fees (too weak in 2016–2024), and six share indices plus gold at the same risk (not better in every period).
 
@@ -97,6 +97,23 @@ Research: `research/swapfree.py`, `swapfree_accounts.py` and `final_plan.py`. Tr
 **Round 3, 1 January 2027: 11 more ideas, none kept.** Holding shares only overnight, the Nasdaq only overnight, gold only outside New York hours, taking payouts later, leaving a cushion in, FundedNext's cheaper Lite accounts and paid extras, Bitcoin and Ether trend (2.6, 1.3, 0.8, then 0.05 since May 2024), turn of the month, the run-up to Fed meetings, currencies in their own daytime, and bigger positions. A first account of 25K instead of 15K is a choice, not an improvement: with £300 the average goes from £23 to £35 a month, and the chance of losing most of it from 27% to 41%.
 
 **Round 4, 1 January 2027: 3 more ideas, none kept.** Trading bigger after jumpy weeks and smaller after calm ones (0.56 became 0.50). FundedNext Pro, the firm's growth plan: after four payouts that each came from at least 4% growth, your share goes from 80% to 90% and the account grows by 25% per qualifying cycle. Waiting for 4% before each payout raises the average (from £23 to £24 a month over two years, from £34 to £42 over four), but 57% finish ahead after two years instead of 59%, and money comes in about a third less often. Waiting only once the fees are earned back gave the same answer. It also depends on FundedNext counting a cycle from payout to payout, which its page does not say. A second FundedNext account running the same bot is banned: no copying between a funded account and a test, or between two funded ones, even your own.
+
+**Round 5, 1 January 2027: one small change kept, nine ideas dropped.**
+
+- **Kept: wait 3 minutes between the signal and the trade.** Return per unit of risk on the Nasdaq 0.45 to 0.59 at normal costs and 0.13 to 0.27 at doubled, better in 4 of 5 periods, and better on 7 of 8 other price sets. Through the bot's own code, with nothing going wrong:
+
+| | Paid at least once | Average paid | Lost by breaking a limit | Deepest day |
+|---|---|---|---|---|
+| Starts 2007-2018, no wait | 57% | $1,452 | 0 of 35 | -4.5% |
+| Starts 2007-2018, 3-minute wait | 77% | $1,685 | 0 of 35 | -4.2% |
+| Starts 2018-June 2024, no wait | 100% | $2,970 | 0 of 26 | -3.8% |
+| Starts 2018-June 2024, 3-minute wait | 100% | $3,597 | 0 of 26 | -3.9% |
+
+  The starts overlap, so this is a handful of separate stretches and not 61. The table at the top has not been raised for it.
+- **Dropped: a trained filter** that guesses which same-day trades will pay. It looked good on the Nasdaq, then failed its final exam on Pepperstone's own prices from mid-2020 to 2026: luck does as well 19.8% of the time (needed 5%), and the trades it liked beat the ones it skipped in only 7 of 13 markets. Closed for good.
+- **Dropped:** needing the S&P 500 to agree, needing heavy volume, trained trade sizes, other splits of the risk, trading the Nasdaq and S&P together, a 200-day average on the holdings, and Bitcoin or silver as a third holding.
+- **Other firms:** Funded Trading Plus and City Traders Imperium gave worse odds than FundedNext 15K. QT Funded, Alpha Capital, Maven and FundingPips were ruled out by their rules, fees or payout record.
+- **Your own £300 in the same bot** averages about £1.50 a month at best, and loses a little after a CFD broker's overnight fees (`research/own_money.py`).
 
 ### How the same-day method has done
 
