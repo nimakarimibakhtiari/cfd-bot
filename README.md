@@ -4,13 +4,13 @@ Three methods, plus a connector that lets Claude see their signals, search X thr
 
 - **Trend bot:** holds 34 markets for weeks. Pretend money and IG demo only.
 - **Same-day method:** trades the Nasdaq 100 and is always out before the US close. It can run on a prop firm's test or funded account (MetaTrader 5), on Capital.com, or in NinjaTrader.
-- **ISA method:** half S&P 500, half gold in a Trading 212 Stocks ISA, put back to halves each month.
+- **ISA method:** the S&P 500 and gold in a Trading 212 Stocks ISA, sized so each carries equal risk.
 
 **All of them have losing years, and nothing here guarantees a profit.** Most retail CFD accounts lose money, and most people who buy prop-firm tests never get paid.
 
-## The ISA bot (new in 2.2)
+## The ISA bot (new in 2.2, better in 2.3)
 
-Holds half Vanguard S&P 500 (VUAG) and half iShares Physical Gold (SGLN) in a Trading 212 Stocks ISA. Once a month it sells a little of whichever grew more and buys the other. An ISA bans CFDs, borrowing and betting on falls, so the other methods here cannot run in one.
+Holds Vanguard S&P 500 (VUAG) and iShares Physical Gold (SGLN) in a Trading 212 Stocks ISA. The calmer of the two gets the bigger share, so that each carries equal risk: usually about half each, never more than three quarters. Once a month, and whenever new money arrives, it sets the shares again. An ISA bans CFDs, borrowing and betting on falls, so the other methods here cannot run in one.
 
 **It does not make 10% a month, and nothing tested does.** In pounds, after fees, January 2005 to December 2026:
 
@@ -37,9 +37,17 @@ Holds half Vanguard S&P 500 (VUAG) and half iShares Physical Gold (SGLN) in a Tr
 
 Top-ups are invested at the next weekday run, up to `use_gbp` in total. Set `use_gbp` to the most you would ever put in.
 
-**Set it up.** In the Trading 212 app switch to Practice, then Settings > API (Beta) > Generate API key. Allow account data, orders, portfolio and metadata. Put the key and secret in `.env` as `T212_PRACTICE_KEY` and `T212_PRACTICE_SECRET`. Then, in the `windows` folder: `ISA 1 check.cmd`, then `ISA 2 start.cmd`.
+**Round 2, 1 January 2027: 12 more rules, one kept.** The pass mark was written first and included 2001 to 2004, years not used for this before.
 
-**Real money** stays locked until practice has bought both funds and you type the loss you accept in `ISA 3 unlock real money.cmd`. Then add the live key and set `mode = "live"` under `[isa]` in `config.toml`. Raising `use_gbp` locks it again. It uses at most `use_gbp` of your money, never touches anything else in the account, never sends an order twice after a lost answer, and stops with a message if a fund, a currency or a price looks wrong. It has not run against the real service yet. Trading 212 calls its API a beta.
+- **Kept: equal risk instead of plain halves.** Return per unit of risk better in all 4 periods, by 0.04 to 0.19. It then passed a second exam: all 5 other ways of measuring risk (20 to 250 days) and all 5 pairs of other markets were better too. On the real funds since May 2012: 11.5% a year instead of 10.9%, worst fall 13% instead of 16%. **It is a small gain:** the middle result after five years hardly moves. It mostly helps in bad stretches.
+- **Dropped:** 60/40 and 40/60, adding the Nasdaq, world shares, silver, keeping 10% in cash, leaving shares below their 200-day average, leaning towards the recent winner, capping the risk, and changing the shares only every quarter or every January.
+- The table above and the top-up table are for plain halves. The model gives about 0.9 points a year more than the real funds did since 2012, so read them as slightly too good.
+
+**Set it up.** In the Trading 212 app switch to Practice, then Settings > API (Beta) > Generate API key, and let it see the account and portfolio and place orders. Then double-click `windows\ISA 1 put in practice keys and start.cmd` and paste the two parts there. Never paste them in a chat. `ISA 2 check.cmd` shows how it is doing and never trades. `ISA 4 stop.cmd` stops it and sells nothing.
+
+**Real money** stays locked until practice has bought both funds. Then `ISA 3 switch to real money.cmd` asks you to type the loss you accept and for the real key. Raising `use_gbp` in `config.toml` locks it again.
+
+It looks at 10:05am UK time every weekday, so the computer has to be on, or it runs when you next log in. It uses at most `use_gbp` of your money, never touches anything else in the account, never sends an order twice after a lost answer, and stops with a message if a fund, a currency or a price looks wrong. The bot's own code was run day by day on the funds' real prices since 2012 (`research/isa_replay.py`). It has not run against the real service yet, and Trading 212 calls its API a beta.
 
 ## The funded-account plan (1 January 2027)
 
