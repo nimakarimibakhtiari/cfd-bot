@@ -27,6 +27,7 @@ def load():
     c = tomllib.loads((HOME / "config.toml").read_text(encoding="utf8"))
     if c["bot"]["mode"] not in ("paper", "ig-demo"):
         raise RuntimeError("bot.mode must be 'paper' or 'ig-demo'. This version has no real-money mode.")
+    c.setdefault("isa", {"mode": "off", "use_gbp": 0})
     return c
 
 
