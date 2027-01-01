@@ -1,7 +1,7 @@
 import shutil
 from pathlib import Path
 import numpy as np, pandas as pd, pytest
-from cfdbot import config
+from cfdbot import config, funded
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def home(tmp_path, monkeypatch):
     shutil.copy(ROOT / "config.toml", tmp_path)
     monkeypatch.setattr(config, "HOME", tmp_path)
+    monkeypatch.setattr(funded, "WAIT", 0)                         # test_wait.py covers the wait between a signal and its trade
     monkeypatch.setattr(config, "STATE", tmp_path / "state")
     for k in ("XAI_API_KEY", "PERPLEXITY_API_KEY", "SEC_CONTACT", "IG_DEMO_API_KEY", "IG_DEMO_USERNAME", "IG_DEMO_PASSWORD"):
         monkeypatch.setenv(k, "TEST-" + k)

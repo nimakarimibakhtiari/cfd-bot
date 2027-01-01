@@ -27,6 +27,7 @@ ALL_STOPS = 0.028
 SAFETY = 0.8                                     # stop at 80% of every limit
 LARGEST = 3.0                                    # the same-day trade is never more than three times the account, however calm the market
 LATE = 6                                         # minutes after the half hour. FundedNext counts only part of any profit made within 5 minutes of big news
+WAIT = 3                                         # minutes between a signal and the trade. The price that sets off a signal is often a brief spike; better on 8 of 9 sets of prices
 SPENT = 0.005                                    # with less than this share of the account left above the limit, the account is as good as lost
 NEAREST = 0.004                                  # the stop is never closer than this share of the price; the position shrinks instead
 CUSHION = 0.001                                  # past the target by this share of the account before closing, to cover the cost of getting out
@@ -222,7 +223,7 @@ class Funded(Session):
                 self.s.update(day=str(now.date()), day_equity=a["equity"], closed_day=str(now.date()), done=True, done_all=True, slot=None, made=0.0, held=True)
                 self.save()
                 return "waiting for payout"
-            self.s.update(day=str(now.date()), day_equity=a["equity"], slot=None, done=False, done_all=False, made=0.0, held=False, decided=False, refused=0)
+            self.s.update(day=str(now.date()), day_equity=a["equity"], slot=None, done=False, done_all=False, made=0.0, held=False, decided=False, refused=0, plan=None)
             self.save()
         if self.s["done_all"]:
             return "done for today"
@@ -245,24 +246,34 @@ class Funded(Session):
             self.s["done"] = True
             self.save()
             return "done for today"
-        slot = ((k - LATE) // s.STEP) * s.STEP
-        if slot not in s.SLOTS or slot == self.s["slot"] or k - LATE - slot > 4:
-            return "waiting"
-        if not m["open"] or not 0 < m["offer"] - m["bid"] < 0.0005 * m["bid"]:
-            return "market shut, old prices or spread too wide"
-        usual, prev, big, day_open = self.context(now)
-        m = self.b.market(self.x["epic"])
-        want = 0 if usual is None else s.wanted((m["bid"] + m["offer"]) / 2, day_open, prev, usual[s.SLOTS.index(slot)])
         have = 0 if p is None else 1 if p["size"] > 0 else -1
+        plan = self.s.get("plan")
+        if not plan:
+            slot = ((k - LATE) // s.STEP) * s.STEP
+            if slot not in s.SLOTS or slot == self.s["slot"] or k - LATE - slot > 4:
+                return "waiting"
+            if not m["open"] or not 0 < m["offer"] - m["bid"] < 0.0005 * m["bid"]:
+                return "market shut, old prices or spread too wide"
+            usual, prev, big, day_open = self.context(now)
+            m = self.b.market(self.x["epic"])
+            want = 0 if usual is None else s.wanted((m["bid"] + m["offer"]) / 2, day_open, prev, usual[s.SLOTS.index(slot)])
+            plan = {"want": want, "at": k + (WAIT if want != have else 0), "big": big, "open": not (now.weekday() == 4 and slot >= FRIDAY)}
+            self.s.update(slot=slot, plan=plan, decided=self.s.get("decided") or usual is not None)
+            self.save()
+            self.log("funded", day=self.s["day"], slot=slot, want=want, price=(m["bid"] + m["offer"]) / 2, equity=a["equity"], left=round(self.left(self.worth(a)), 2))
+        if k < plan["at"]:
+            return "waiting to trade"
+        want = plan["want"]
         if want != have:
+            if not m["open"] or not 0 < m["offer"] - m["bid"] < 0.0005 * m["bid"] and k - plan["at"] <= 4:
+                return "market shut, old prices or spread too wide"
             if p:
                 self.flatten(p, "signal changed")
-            if want and not (now.weekday() == 4 and slot >= FRIDAY):
-                if self.put_on(want, m, cap + self.s["made"], self.shrink(self.worth(a)) * big) is False:
-                    return "order refused"                       # the next step tries again, for as long as the signal counts as fresh
-        self.s.update(slot=slot, decided=self.s.get("decided") or usual is not None)
+            if want and plan["open"] and k - plan["at"] <= 4:    # older than that, a signal only gets the bot out
+                if self.put_on(want, m, cap + self.s["made"], self.shrink(self.worth(a)) * plan["big"]) is False:
+                    return "order refused"                       # the next step tries again
+        self.s["plan"] = None
         self.save()
-        self.log("funded", day=self.s["day"], slot=slot, want=want, price=(m["bid"] + m["offer"]) / 2, equity=a["equity"], left=round(self.left(self.worth(a)), 2))
         return "long" if want > 0 else "short" if want < 0 else "flat"
 
     def put_on(self, want, m, room, big):
