@@ -114,7 +114,7 @@ def paper_report(log, leverage=1.0):
         e = (1 + p).cumprod()
         return {"days": len(p), "days_traded": int(sum(x["trades"] > 0 for x in days.values())), "change": round(float(e.iloc[-1] - 1), 4) if len(e) else 0.0, "worst_fall": round(float((e / e.cummax().clip(lower=1) - 1).min()), 4) if len(e) else 0.0}
     live = {d: x for d, x in log["days"].items() if x["seen_live"]}
-    return {"started": log["started"], "since_start": run(live), "filled_in_from_before": run({d: x for d, x in log["days"].items() if not x["seen_live"]}), "pretend_lucid_50K_one_micro": lucid(live), "pretend_fundednext_6K": funded.pretend(live), "pretend_fundednext_if_started_earlier": funded.pretend(log["days"]),
+    return {"started": log["started"], "since_start": run(live), "filled_in_from_before": run({d: x for d, x in log["days"].items() if not x["seen_live"]}), "pretend_lucid_50K_one_micro": lucid(live), "pretend_fundednext_15K_sameday_half": funded.pretend(live), "same_if_started_earlier": funded.pretend(log["days"]),
             "note": "Pretend money. It takes about 250 traded days before this says much about skill."}
 
 

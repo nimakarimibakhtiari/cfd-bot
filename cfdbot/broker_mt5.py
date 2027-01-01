@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 from . import config
 
-MAGIC = 27010114
+MAGIC, HOLD = 27010114, 27010115                # marks the same-day trades, and the S&P and gold holdings
 DONE = 10009
 
 
@@ -31,7 +31,7 @@ class MT5:
             raise BrokerError("MetaTrader 5 is open but not logged in.")
         if i.trade_mode == api.ACCOUNT_TRADE_MODE_REAL:
             raise BrokerError("This is a real-money account. The funded-account bot only runs on simulated ones.")
-        self.login, self.server, self.name = i.login, i.server, "mt5"
+        self.login, self.server, self.name, self._values = i.login, i.server, "mt5", {}
 
     def _check(self, x, what):
         if x is None:
@@ -56,7 +56,7 @@ class MT5:
         if not self.a.symbol_select(symbol, True):
             raise BrokerError(f"{symbol} is not offered on this account. Check the name in MetaTrader's Market Watch.")
         i, t = self._check(self.a.symbol_info(symbol), symbol), self._check(self.a.symbol_info_tick(symbol), f"a price for {symbol}")
-        self._value = float(i.trade_tick_value) / float(i.trade_tick_size)
+        self._value = self._values[symbol] = float(i.trade_tick_value) / float(i.trade_tick_size)
         return {"bid": float(t.bid), "offer": float(t.ask), "open": i.trade_mode == self.a.SYMBOL_TRADE_MODE_FULL and self._fresh(t), "smallest": float(i.volume_min), "step": float(i.volume_step),
                 "currency": i.currency_profit, "lot": float(i.trade_contract_size)}
 
@@ -92,10 +92,20 @@ class MT5:
         d = pd.DataFrame({"open": [float(x["open"]) for x in r], "close": [float(x["close"]) for x in r]}, self._ny(int(x["time"]) for x in r))
         return d[d.index.notna()].sort_index()
 
+    def daily(self, symbol, days=200):
+        """Daily closes, oldest first, without today's unfinished bar."""
+        r = self._check(self.a.copy_rates_from_pos(symbol, self.a.TIMEFRAME_D1, 1, days), "daily prices")
+        return [float(x["close"]) for x in r]
+
     def positions(self, symbol=None):
         """Other positions are shown too, so the session can refuse to trade around them."""
-        return [{"id": str(p.ticket), "epic": p.symbol, "size": p.volume * (1 if p.type == self.a.POSITION_TYPE_BUY else -1), "level": float(p.price_open), "mine": p.magic == MAGIC}
+        return [{"id": str(p.ticket), "epic": p.symbol, "size": p.volume * (1 if p.type == self.a.POSITION_TYPE_BUY else -1), "level": float(p.price_open), "mine": p.magic == MAGIC, "hold": p.magic == HOLD, "stop": float(p.sl), "value": self._values.get(p.symbol)}
                 for p in self._check(self.a.positions_get(), "the positions") if symbol in (None, p.symbol)]
+
+    def set_stop(self, ticket, symbol, level):
+        r = self.a.order_send({"action": self.a.TRADE_ACTION_SLTP, "symbol": symbol, "position": int(ticket), "sl": round(level, self.a.symbol_info(symbol).digits), "tp": 0.0})
+        if r is None or r.retcode != DONE:
+            raise BrokerError(f"stop not moved: {getattr(r, 'retcode', self.a.last_error())} {getattr(r, 'comment', '')}")
 
     def _send(self, symbol, buy, volume, **extra):
         i, t = self.a.symbol_info(symbol), self._check(self.a.symbol_info_tick(symbol), f"a price for {symbol}")
@@ -104,7 +114,7 @@ class MT5:
         if "stop_distance" in extra:
             extra["sl"] = round(price - extra.pop("stop_distance") * (1 if buy else -1), i.digits)
         r = self.a.order_send({"action": self.a.TRADE_ACTION_DEAL, "symbol": symbol, "volume": float(volume), "type": self.a.ORDER_TYPE_BUY if buy else self.a.ORDER_TYPE_SELL, "price": price,
-                               "deviation": 100, "magic": MAGIC, "comment": "cfd-bot", "type_time": self.a.ORDER_TIME_GTC, "type_filling": fill, **extra})
+                               "deviation": 100, "magic": extra.pop("magic", MAGIC), "comment": "cfd-bot", "type_time": self.a.ORDER_TIME_GTC, "type_filling": fill, **extra})
         if r is None or r.retcode != DONE:
             raise BrokerError(f"order not accepted: {getattr(r, 'retcode', self.a.last_error())} {getattr(r, 'comment', '')}")
         return r
@@ -116,11 +126,14 @@ class MT5:
             raise BrokerError(f"expected one position after the order, found {len(got)}")
         return got[0]["id"], got[0]["level"]
 
-    def close(self, ticket):
+    def buy_to_hold(self, symbol, volume, stop_distance):
+        return float(self._send(symbol, True, volume, stop_distance=stop_distance, magic=HOLD).price)
+
+    def close(self, ticket, part=None):
         p = [x for x in self.positions() if x["id"] == str(ticket)]
         if not p:
             raise BrokerError(f"position {ticket} is not there")
-        r = self._send(p[0]["epic"], p[0]["size"] < 0, abs(p[0]["size"]), position=int(ticket))
-        if any(x["id"] == str(ticket) for x in self.positions()):
+        r = self._send(p[0]["epic"], p[0]["size"] < 0, min(part or 1e9, abs(p[0]["size"])), position=int(ticket), magic=HOLD if p[0]["hold"] else MAGIC)
+        if part is None and any(x["id"] == str(ticket) for x in self.positions()):
             raise BrokerError("the position is still open after the closing order")
         return float(r.price)
