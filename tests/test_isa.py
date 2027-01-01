@@ -7,7 +7,7 @@ QUOTES = {"VUAG.L": ("GBP", 100.), "SGLN.L": ("GBp", 6000.)}
 
 
 def up(monkeypatch, cash=300., mode="practice", use=300, **k):
-    monkeypatch.setattr(isa, "PAUSE", 0); monkeypatch.setattr(isa, "quote", lambda s: QUOTES[s])
+    monkeypatch.setattr(isa, "PAUSE", 0); monkeypatch.setattr(isa, "quote", lambda s: QUOTES[s]); monkeypatch.setattr(isa, "risk", lambda s: .01)
     for m in ("PRACTICE", "LIVE"):
         for z in ("KEY", "SECRET"): monkeypatch.setenv(f"T212_{m}_{z}", f"{m}-{z}")
     f = FakeT212(cash); c = {"isa": {"mode": mode, "use_gbp": use}}
@@ -140,3 +140,45 @@ def test_weekly_top_ups_are_invested_as_they_arrive(monkeypatch):
     for w in range(30):
         go(day + timedelta(weeks=w)); go(day + timedelta(weeks=w, days=1)); f.cash += 50; paid += 50
     w = list(worth(f).values()); assert sum(w) > paid - 50 - .03 * paid and f.cash < 50 + .03 * paid and abs(w[0] - w[1]) < .04 * sum(w)
+
+
+def test_picks_the_london_line_when_a_fund_is_listed_twice_in_pounds(monkeypatch):
+    f, go = up(monkeypatch); f.list = [dict(LIST[0], ticker="0XYZ_EQ", shortName="0XYZ")] + LIST; go(); assert set(f.own) == {"VUAGl_EQ", "SGLNl_EQ"}
+
+
+def test_keys_are_saved_without_touching_the_rest_of_the_file():
+    e = config.HOME / ".env"; e.write_text("XAI_API_KEY=abc\nT212_PRACTICE_KEY=\nT212_PRACTICE_SECRET=old\n# note\n", encoding="utf8")
+    a = iter(["  k1 ", "s1"]); said = []; assert isa.save_keys("practice", lambda q: next(a), said.append)
+    assert e.read_text(encoding="utf8").splitlines() == ["XAI_API_KEY=abc", "T212_PRACTICE_KEY=k1", "T212_PRACTICE_SECRET=s1", "# note"] and "k1" not in str(said) and "s1" not in str(said)
+
+
+def test_keys_go_in_even_without_a_file_and_an_empty_answer_changes_nothing():
+    e = config.HOME / ".env"; assert not isa.save_keys("live", lambda q: "", print) and not e.exists()
+    a = iter(["k", "s"]); assert isa.save_keys("live", lambda q: next(a), print) and e.read_text(encoding="utf8").split() == ["T212_LIVE_KEY=k", "T212_LIVE_SECRET=s"]
+
+
+def test_the_calmer_fund_gets_the_bigger_share(monkeypatch):
+    f, go = up(monkeypatch); monkeypatch.setattr(isa, "risk", lambda s: .01 if s == "VUAG.L" else .015); go(); w = worth(f); assert w["VUAGl_EQ"] == pytest.approx(178, abs=3) and w["SGLNl_EQ"] == pytest.approx(119, abs=3)
+
+
+def test_no_fund_ever_gets_more_than_three_quarters(monkeypatch):
+    f, go = up(monkeypatch); monkeypatch.setattr(isa, "risk", lambda s: .001 if s == "VUAG.L" else .05); go(); w = worth(f); assert w["VUAGl_EQ"] == pytest.approx(223, abs=3)
+
+
+def test_half_and_half_when_past_prices_are_missing(monkeypatch):
+    f, go = up(monkeypatch)
+    def broken(s): raise RuntimeError("no prices")
+    monkeypatch.setattr(isa, "risk", broken); r = go(); w = worth(f); assert "error" not in r["result"] and abs(w["VUAGl_EQ"] - w["SGLNl_EQ"]) <= 3
+
+
+@pytest.mark.parametrize("bad", ["short", "jump", "old"])
+def test_risk_refuses_bad_price_histories(monkeypatch, bad):
+    import numpy as np, pandas as pd
+    monkeypatch.undo(); today = pd.Timestamp.today().normalize(); x = pd.Series(100 * np.cumprod(1 + np.random.default_rng(0).normal(0, .01, 90)), pd.bdate_range(end=today, periods=90)); assert isa.risk("X", lambda s: x) == pytest.approx(x[x.index < today].pct_change().iloc[-60:].std())
+    y = {"short": x.iloc[-40:], "jump": x.where(x.index != x.index[-20], x / 100), "old": x.set_axis(x.index - pd.Timedelta(days=30))}[bad]
+    with pytest.raises(RuntimeError): isa.risk("X", lambda s: y)
+
+
+def test_unlocking_switches_only_its_own_setting_to_live():
+    before = (config.HOME / "config.toml").read_text(encoding="utf8"); isa.switch("live"); after = (config.HOME / "config.toml").read_text(encoding="utf8")
+    c = config.load(); assert c["isa"]["mode"] == "live" and c["sameday"]["mode"] == "off" and c["bot"]["mode"] == "paper" and len([1 for a, b in zip(before.splitlines(), after.splitlines()) if a != b]) == 1

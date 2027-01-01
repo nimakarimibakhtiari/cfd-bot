@@ -25,9 +25,9 @@ stage = "phase1"             # change to "phase2", then "funded", when the firm 
 start_balance = 15000        # the size of the account you bought, in its own currency
 symbol = "auto"              # the firm's name for the Nasdaq 100. "auto" looks for the usual ones
 
-[isa]                        # half S&P 500, half gold in a Trading 212 Stocks ISA. See README.
+[isa]                        # the S&P 500 and gold in a Trading 212 Stocks ISA. See README.
 mode = "practice"            # "off", "practice" or "live". Live also needs 'cfdbot isa-unlock', which only you can answer
-use_gbp = 300                # the most of your money it may put in. Raising it locks live again
+use_gbp = 1000               # the most of your money it may put in. Raising it locks live again
 
 [news]
 model = "grok-4.7"

@@ -1,8 +1,8 @@
 """A stand-in for Trading 212's web service, with the same fields its API specification lists."""
 from types import SimpleNamespace as N
 
-LIST = [dict(ticker="VUAGl_EQ", isin="IE00BFMXXD54", name="Vanguard S&P 500 (Acc)", currencyCode="GBP", type="ETF"), dict(ticker="VUAAl_EQ", isin="IE00BFMXXD54", name="Vanguard S&P 500 (Acc)", currencyCode="USD", type="ETF"),
-        dict(ticker="SGLNl_EQ", isin="IE00B4ND3602", name="iShares Physical Gold", currencyCode="GBX", type="ETF"), dict(ticker="AAPL_US_EQ", isin="US0378331005", name="Apple", currencyCode="USD", type="STOCK")]
+LIST = [dict(ticker="VUAGl_EQ", shortName="VUAG", isin="IE00BFMXXD54", name="Vanguard S&P 500 (Acc)", currencyCode="GBP", type="ETF"), dict(ticker="VUAAl_EQ", shortName="VUAA", isin="IE00BFMXXD54", name="Vanguard S&P 500 (Acc)", currencyCode="USD", type="ETF"),
+        dict(ticker="SGLNl_EQ", shortName="SGLN", isin="IE00B4ND3602", name="iShares Physical Gold", currencyCode="GBX", type="ETF"), dict(ticker="AAPL_US_EQ", isin="US0378331005", name="Apple", currencyCode="USD", type="STOCK")]
 
 
 class FakeT212:

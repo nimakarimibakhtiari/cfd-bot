@@ -1,10 +1,11 @@
-# The ISA bot: half S&P 500, half gold on Trading 212. Use the .cmd files beside this one. Keys go in the .env file, never in a chat.
-param([ValidateSet("check", "run", "install", "remove", "unlock")][string]$do = "check")
+# The ISA bot: the S&P 500 and gold on Trading 212. Use the .cmd files beside this one. Keys go in the .env file, never in a chat.
+param([ValidateSet("check", "run", "install", "remove", "start", "unlock")][string]$do = "check")
 Set-Location $PSScriptRoot\..
 $bot = ".\.venv\Scripts\cfdbot.exe"; $task = "cfd-bot ISA"
 switch ($do) {
   "check"   { & $bot isa-check }
   "run"     { "==== $(Get-Date -Format 'yyyy-MM-dd HH:mm')" | Out-File state\isa.log -Append -Encoding utf8; & $bot isa 2>&1 | Out-File state\isa.log -Append -Encoding utf8 }
+  "start"   { & $bot isa-keys practice; if ($LASTEXITCODE -eq 0) { & $PSCommandPath install; & $PSCommandPath check } }
   "unlock"  { & $bot isa-unlock }
   "install" {
     $r = & $bot isa-check | ConvertFrom-Json

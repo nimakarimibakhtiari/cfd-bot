@@ -5,7 +5,7 @@ from . import alerts, app, companions, config, daytrader, filings, funded, isa, 
 HELP = {"run": "do today's cycle", "signals": "show what the strategy wants", "status": "account and scoreboard", "report": "write state/report.html", "news": "ask Grok for today's news", "watch": "scan the 2,000 X accounts on the watchlist, up to the daily budget", "politicians": "show new trades and holdings reported by US and UK politicians", "companions": "readings for the index fund and Bitcoin beside the bot", "log-news": "record a news reading from a JSON file",
         "find": "search IG's markets by name", "check": "show IG's details for the markets in config.toml", "backfill": "download price history from IG demo", "update": "download the latest prices (Yahoo in paper mode, IG in ig-demo mode)",
         "import": "load prices from a CSV file", "sameday": "run the same-day Nasdaq method through today's US session (demo or live, see [sameday] in config.toml)", "sameday-paper": "score the same-day method on free prices with pretend money", "funded": "run the same-day method through today's US session on a funded-account test in MetaTrader 5 (see [funded] in config.toml)", "alerts": "score AlgoXFlow's option alerts against real option prices, as a slightly late follower", "funded-check": "look at the MetaTrader 5 account and say whether everything is ready. Never trades",
-        "isa": "half S&P 500, half gold in a Trading 212 Stocks ISA: practice or live, see [isa] in config.toml", "isa-check": "look at the Trading 212 account and say whether everything is ready. Never trades", "isa-unlock": "allow the ISA bot to use real money (you have to type the loss you accept)",
+        "isa": "the S&P 500 and gold in a Trading 212 Stocks ISA: practice or live, see [isa] in config.toml", "isa-check": "look at the Trading 212 account and say whether everything is ready. Never trades", "isa-keys": "put in the Trading 212 key and secret: isa-keys practice, or isa-keys live", "isa-unlock": "allow the ISA bot to use real money (you have to type the loss you accept)",
         "preflight": "check whether the demo record is good enough for live", "go-live": "unlock live trading for the same-day method (you have to type the loss you accept)",
         "halt": "stop trading", "resume": "allow trading again after a halt"}
 
@@ -15,7 +15,7 @@ def main(argv=None):
     s = a.add_subparsers(dest="cmd", required=True)
     for k, h in HELP.items():
         p = s.add_parser(k, help=h)
-        if k in ("find", "import", "halt", "log-news"):
+        if k in ("find", "import", "halt", "log-news", "isa-keys"):
             p.add_argument("text")
     x = a.parse_args(argv)
     c = config.load()
@@ -56,8 +56,17 @@ def main(argv=None):
         r = isa.run(c) if x.cmd == "isa" else isa.check(c)
         show(r)
         return 1 if str(r.get("result")).startswith("error") or r.get("ready") is False else 0
+    elif x.cmd == "isa-keys":
+        if x.text not in isa.HOST:
+            print("Say which: isa-keys practice, or isa-keys live")
+            return 1
+        return 0 if isa.save_keys(x.text) else 1
     elif x.cmd == "isa-unlock":
-        return 0 if isa.unlock(c) else 1
+        if not isa.unlock(c) or not isa.save_keys("live"):
+            return 1
+        isa.switch("live")
+        print("Real money is on. The next weekday run at 10:05am uses it.")
+        return 0
     elif x.cmd == "alerts":
         show(alerts.update())
     elif x.cmd == "preflight":

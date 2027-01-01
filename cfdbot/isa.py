@@ -1,18 +1,20 @@
-"""Half S&P 500, half gold, in a Trading 212 Stocks ISA. It buys once, then puts the two back to halves when a new month starts.
+"""The S&P 500 and gold in a Trading 212 Stocks ISA, sized so that each carries equal risk. It buys once, then sets the shares again when a new month starts.
 
-An ISA cannot hold CFDs, borrow or bet on falls, so the other methods in this bot cannot run there. Of 13 rules an ISA does allow, none beat this plain one (research/isa_ideas.py).
+An ISA cannot hold CFDs, borrow or bet on falls, so the other methods in this bot cannot run there. 25 rules an ISA does allow were tried. Equal risk was the only
+one to beat plain halves, and it then passed a second exam (research/isa_ideas.py, isa_round2.py, isa_equal_risk.py).
 It only ever trades these two funds and leaves everything else in the account alone. Practice mode uses Trading 212's practice service and real money is locked until the owner unlocks it."""
-import base64, json, os, time
+import base64, json, os, re, time
 from datetime import datetime
 from zoneinfo import ZoneInfo
-import requests
-from . import config, journal, web
+import pandas as pd, requests
+from . import config, journal, prices as past, web
 
 FUNDS = {"S&P 500": ("IE00BFMXXD54", "VUAG.L"), "gold": ("IE00B4ND3602", "SGLN.L")}      # Vanguard S&P 500 (Acc) and iShares Physical Gold, both priced in pounds or pence
 HOST = {"practice": "https://demo.trading212.com", "live": "https://live.trading212.com"}
 PAUSE = 5.5                                     # seconds before each request. Trading 212 allows one look at the account every 5
 BAND, NEW = .025, 10                            # leave differences under 2.5% alone, and wait for at least GBP 10 of new money
 PENCE = {"GBX": "GBp"}
+DAYS, MOST = 60, .75                            # risk is measured over the last 60 days, and neither fund gets more than three quarters
 
 
 def quote(symbol):
@@ -21,6 +23,28 @@ def quote(symbol):
     if time.time() - m["regularMarketTime"] > 6 * 86400:
         raise RuntimeError(f"The newest price for {symbol} is too old.")
     return m["currency"], float(m["regularMarketPrice"])
+
+
+def risk(symbol, closes=lambda s: past.fetch(s, web.get, "6mo")):
+    """The fund's usual daily move over the last 60 finished days."""
+    today = pd.Timestamp(journal.now().date())
+    x = closes(symbol)
+    x = x[x.index < today]
+    r = x.pct_change().iloc[-DAYS:]
+    if len(x) <= DAYS or (today - x.index[-1]).days > 7 or r.abs().max() > .2 or not r.std() > 0:
+        raise RuntimeError(f"The past prices for {symbol} are too short, too old or wrong.")
+    return float(r.std())
+
+
+def shares():
+    """-> {name: share of the pot}. Halves when past prices are missing, so that can never stop it."""
+    try:
+        a, b = (1 / risk(y) for _, y in FUNDS.values())
+        first = min(MOST, max(1 - MOST, a / (a + b)))
+    except (RuntimeError, OSError, KeyError, ValueError, IndexError, TypeError) as e:
+        journal.write("isa_halves", reason=str(e))
+        first = .5
+    return dict(zip(FUNDS, (first, 1 - first)))
 
 
 class Trading212:
@@ -41,6 +65,8 @@ class Trading212:
         have, out = self.call("GET", "/equity/metadata/instruments"), {}
         for name, (isin, _) in FUNDS.items():
             hit = [x for x in have if x["isin"] == isin and x["currencyCode"] in ("GBP", "GBX")]
+            if len(hit) > 1:                                    # the same fund can be listed more than once: keep London's own line
+                hit = [x for x in hit if x.get("shortName") == FUNDS[name][1][:-2]]
             if len(hit) != 1:
                 raise RuntimeError(f"Expected one fund for {name} ({isin}) priced in pounds, found {len(hit)}.")
             out[name] = hit[0]["ticker"], hit[0]["currencyCode"]
@@ -69,6 +95,22 @@ def notes(mode, new=None):
     t = f.with_suffix(".tmp"); t.write_text(json.dumps(new), encoding="utf8"); os.replace(t, f)
 
 
+def save_keys(mode, ask=input, show=print):
+    """The owner pastes the key and secret at the keyboard. They go into .env and nowhere else."""
+    got = {}
+    for part, words in (("KEY", "API key"), ("SECRET", "API secret")):
+        got[f"T212_{mode.upper()}_{part}"] = ask(f"Paste the Trading 212 {mode} {words}, then press Enter: ").strip()
+    if not all(got.values()) or any(ch.isspace() for v in got.values() for ch in v):
+        show("Nothing was changed: one of the two was empty or had a space in it.")
+        return False
+    f = config.HOME / ".env"
+    old = f.read_text(encoding="utf8").splitlines() if f.exists() else []
+    out = [f"{k}={got.pop(k)}" if (k := x.partition("=")[0].strip()) in got else x for x in old] + [f"{k}={v}" for k, v in got.items()]
+    f.write_text("\n".join(out) + "\n", encoding="utf8")
+    show("Saved on this computer.")
+    return True
+
+
 def unlocked(use):
     f = config.STATE / "isa_unlocked.json"
     return f.exists() and use <= json.loads(f.read_text(encoding="utf8"))["use_gbp"]
@@ -80,15 +122,25 @@ def unlock(c, ask=input, show=print):
     if not notes("practice")["given"]:
         show("Run it in practice mode first. Real money stays locked until the practice account has bought both funds.")
         return False
-    show(f"This lets the bot buy £{use:g} of two funds with your real money. They can fall: half S&P 500, half gold has dropped 16% from its high in pounds since 2005, and each alone by more than a third. It averaged about 1% a month, not 10%.")
+    show(f"This lets the bot buy £{use:g} of two funds with your real money. They can fall: together they have dropped 16% from their high in pounds since 2005, and each alone by more than a third. They averaged about 1% a month in very good years, not 10%.")
     want = f"I can lose £{use:g}"
     if ask(f"Type exactly: {want}\n> ").strip() != want:
         show("Not unlocked.")
         return False
     config.STATE.mkdir(parents=True, exist_ok=True)
     (config.STATE / "isa_unlocked.json").write_text(json.dumps({"at": journal.now().isoformat(), "use_gbp": use}), encoding="utf8")
-    show('Unlocked. Now set mode = "live" under [isa] in config.toml.')
+    show("Unlocked.")
     return True
+
+
+def switch(mode):
+    """Change the mode under [isa] in config.toml and nothing else."""
+    f = config.HOME / "config.toml"
+    old = f.read_text(encoding="utf8")
+    new, n = re.subn(r'(?ms)(^\[isa\].*?^mode\s*=\s*)"[^"]*"', rf'\g<1>"{mode}"', old, count=1)
+    if n != 1:
+        raise RuntimeError("Could not find mode under [isa] in config.toml.")
+    f.write_text(new, encoding="utf8")
 
 
 def prices(funds, held):
@@ -117,13 +169,15 @@ def step(b, n, use, now, save):
         new = max(0., min(use - n["given"], cash * .99))
         new = new if new >= NEW else 0.
         pot = mine + new
-        off = max(abs(held[t][1] - pot / 2) for t in ts)
         if pot < NEW:
             return "no money to invest"
-        if not new and (n["month"] == day[:7] or off <= BAND * pot):
+        if not new and n["month"] == day[:7]:
+            return "nothing to do"
+        want = {funds[k][0]: v * pot for k, v in shares().items()}
+        if not new and max(abs(held[t][1] - want[t]) for t in ts) <= BAND * pot:
             n["month"] = day[:7]; save(n)
             return "nothing to do"
-        n["plan"] = {"own": {t: int(pot / 2 / p[t] * 100) / 100 for t in ts}, "new": new, "pot": pot}; save(n)
+        n["plan"] = {"own": {t: int(want[t] / p[t] * 100) / 100 for t in ts}, "new": new, "pot": pot}; save(n)
     plan, gap = n["plan"], lambda h: {t: round(n["plan"]["own"][t] - h[t][0], 2) for t in ts}
     small = lambda g: all(abs(q) * p[t] <= BAND * plan["pot"] for t, q in g.items())
     g = gap(held)
