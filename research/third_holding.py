@@ -30,15 +30,15 @@ def frame(m): return pd.DataFrame({"close": c[m], "low": l[m], "open": O[m]}).dr
 
 def mix(extra=None, cost=0., b=.10):
     n = 3 if extra is not None else 2; L = [(frame("SPX"), .0002), (frame("GOLD"), .0002)] + ([(extra, cost)] if extra is not None else []); k = pd.DataFrame(0., S.index, ["y", "m"]); first = extra.index[200] if extra is not None else None
-    def put(z): g = np.searchsorted(S.index, z.index); ok = g < len(S); return z[ok].groupby(S.index[g[ok]]).sum().reindex(S.index).fillna(0)
+    def put(z): z = z[S.index[0]:]; g = np.searchsorted(S.index, z.index); ok = g < len(S); return z[ok].groupby(S.index[g[ok]]).sum().reindex(S.index).fillna(0)
     two = sum(put(one(d, b / 2 ** .5, .008, q)) for d, q in L[:2])
     if extra is None: k = two
-    else: three = sum(put(one(d, b / 3 ** .5, .016 / 3, q)) for d, q in L); k = two.where(S.index < first, three.values)
+    else: three = sum(put(one(d, b / 3 ** .5, .016 / 3, q)) for d, q in L); k = pd.concat([two[S.index < first], three[S.index >= first]])
     s = W.same(S, 1.5); return pd.DataFrame({"y": s.y + k.y, "m": s.m + k.m, "x": s.x + np.minimum(k.y, 0), "ys": s.y, "yh": k.y})
 
 
 if __name__ == "__main__":
-    base = mix(); show = lambda nm, J: print(f"{nm:14s} whole mix", [round(float(sr(J.y[a:b])), 2) for a, b in P], "| holdings alone", [round(float(sr(J.yh[a:b])), 2) for a, b in P]); show("now", base); print("  (check: the earlier figures were [0.54, 0.31, 1.34, 1.31, 0.61])")
+    base = mix(); show = lambda nm, J: print(f"{nm:14s} whole mix", [round(float(sr(J.y[a:b])), 2) for a, b in P], "| holdings alone", [round(float(sr(J.yh[a:b])), 2) for a, b in P]); show("now", base); print("  (the earlier figures left out short days: [0.54, 0.31, 1.34, 1.31, 0.61])")
     for nm, t, q in (("T8 Bitcoin", "BTC-USD", .0005), ("T9 silver", "SI=F", .0004)):
         e = yahoo(t); J = mix(e, q); show(nm, J); X = {"2021-26 half edge": lambda J: W.shuffled(J["2021":], .5, 2500), "May 2024 on, full": lambda J: W.shuffled(J["2024-05":], 1, 2000), "real order 2021-25": lambda J: W.real(J, "2021", "2025-12")} if "Bit" in nm else {"2005-20 half edge": lambda J: W.shuffled(J[:"2020"], .5, 2500), "2021-26 half edge": lambda J: W.shuffled(J["2021":], .5, 2500), "real order 2005-25": lambda J: W.real(J, "2005", "2025-12")}
         for lab, f in X.items():
