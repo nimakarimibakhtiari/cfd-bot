@@ -61,7 +61,7 @@ Research: `research/swapfree.py`, `swapfree_accounts.py` and `final_plan.py`. Tr
 
 That replay found two faults, fixed in 2.0.2. The bot stopped with an error when closed losses passed 15% while open gains hid them, and it watched only equity when the closed balance must stay above the loss line too.
 
-**Round 3, 1 January 2027: 14 more ideas, none kept.** Holding shares only overnight, the Nasdaq only overnight, gold only outside New York hours, taking payouts later, leaving a cushion in, FundedNext's cheaper Lite accounts and paid extras, Bitcoin and Ether trend (2.6, 1.3, 0.8, then 0.05 since May 2024), turn of the month, the run-up to Fed meetings, currencies in their own daytime, and bigger positions. A first account of 25K instead of 15K is a choice, not an improvement: with £300 the average goes from £23 to £35 a month, and the chance of losing most of it from 27% to 41%.
+**Round 3, 1 January 2027: 11 more ideas, none kept.** Holding shares only overnight, the Nasdaq only overnight, gold only outside New York hours, taking payouts later, leaving a cushion in, FundedNext's cheaper Lite accounts and paid extras, Bitcoin and Ether trend (2.6, 1.3, 0.8, then 0.05 since May 2024), turn of the month, the run-up to Fed meetings, currencies in their own daytime, and bigger positions. A first account of 25K instead of 15K is a choice, not an improvement: with £300 the average goes from £23 to £35 a month, and the chance of losing most of it from 27% to 41%.
 
 ### How the same-day method has done
 
