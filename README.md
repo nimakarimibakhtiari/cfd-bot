@@ -32,7 +32,7 @@ Simulated with this bot's own rules. £200 is never topped up, failed tests are 
 
 ### Set it up (Windows)
 
-1. Install MetaTrader 5 from the firm and log in yourself. The bot never sees the password.
+1. **Start with a free demo, not the paid test.** Open a $6,000 MetaTrader 5 demo with a UK-regulated broker that offers the Nasdaq 100, install MetaTrader 5 and log in yourself. The bot never sees the password. FundedNext's own free trial bans bots, so it cannot be used for this. Move to the paid test only after the demo has run for at least 10 trading days without faults.
 2. Turn on **Algo Trading** in MetaTrader's toolbar.
 3. Put the account size and stage in `config.toml` under `[funded]`.
 4. Double-click `windows\1 check funded account.cmd`. It looks at the account and says what is missing. It never trades.
