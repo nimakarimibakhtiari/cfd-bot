@@ -13,6 +13,7 @@ class FakeMT5:
         x.balance, x.price, x.spread, x.name, x.mode, x.lot = balance, price, spread, name, mode, lot
         x.more = {a: [p, s, l] for a, p, s, l in others}; x.d1 = {a: np.full(260, p) * np.exp(np.cumsum(np.random.default_rng(len(a)).normal(0, .009, 260))) for a, p, s, l in others}
         x.pos, x.n, x.login, x.orders, x.reject, x.algo, x.m30, x.clock, x.stale, x.stopped = {}, 100, 555, [], False, True, None, None, False, 0
+        x.button, x.loading = True, 0              # MetaTrader's own Algo Trading button; how many looks at a price still come back empty
         x.refuse, x.silent, x.part, x.down, x.lost = 0, 0, None, False, False       # next orders refused; done but reported as failed; only partly filled; no connection; connection lost until initialize() is called again
     def q(x, s): return (x.price, x.spread, x.lot) if s == x.name else tuple(x.more[s])
     def has(x, s): return s == x.name or s in x.more
@@ -29,7 +30,10 @@ class FakeMT5:
     def symbol_select(x, s, on): return x.has(s)
     def symbols_get(x): return [N(name=x.name), N(name="EURUSD")] + [N(name=a) for a in x.more]
     def server(x, t): return int((pd.Timestamp(t).tz_convert(ZoneInfo("America/New_York")).tz_localize(None) + pd.Timedelta(hours=7) - pd.Timestamp("1970-01-01")).total_seconds())
-    def symbol_info_tick(x, s): return None if x.off() else N(bid=x.bid(s), ask=x.ask(s), time=x.server(x.clock()) - (4000 if x.stale else 0))
+    def terminal_info(x): return None if x.off() else N(trade_allowed=x.button, connected=True)
+    def symbol_info_tick(x, s):
+        if x.loading: x.loading -= 1; return N(bid=0.0, ask=0.0, time=0)
+        return None if x.off() else N(bid=x.bid(s), ask=x.ask(s), time=x.server(x.clock()) - (4000 if x.stale else 0))
     def copy_rates_from_pos(x, s, tf, start, count):
         if x.off(): return None
         if tf == x.TIMEFRAME_D1: return np.array([(0, c, c) for c in x.d1[s][-count:]], dtype=[("time", "i8"), ("open", "f8"), ("close", "f8")])

@@ -100,3 +100,18 @@ def test_tells_the_owner_once_a_day_when_metatrader_cannot_be_reached(said, monk
 
 def test_tells_the_owner_when_its_own_position_had_no_stop(said):
     f, c, x = up(); x.step(); fast(f)[0].sl = 0.0; c.set("10:20"); x.step(); assert any("closed" in t for t in said)
+
+
+def test_notices_when_metatraders_own_algo_button_is_off():
+    f, c, x = up(); f.button = False; assert not x.b.account()["can_trade"]
+    with pytest.raises(RuntimeError, match="Algo Trading"): x.step()
+    assert not f.pos
+
+
+def test_waits_a_moment_for_the_first_price_of_a_market(monkeypatch):
+    monkeypatch.setattr(broker_mt5, "PAUSE", 0); f, c, x = up(); f.loading = 3; assert x.b.market("NDX100")["bid"] > 0
+
+
+def test_says_so_when_no_price_ever_comes(monkeypatch):
+    monkeypatch.setattr(broker_mt5, "PAUSE", 0); f, c, x = up(); f.loading = 999
+    with pytest.raises(broker_mt5.BrokerError, match="price"): x.b.market("NDX100")

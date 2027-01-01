@@ -1,11 +1,12 @@
 """MetaTrader 5 connection for funded accounts. It uses whichever account the owner has logged in to in the MT5 program on this computer,
 so there is no password here. It refuses real-money accounts: tests and funded accounts at prop firms are simulated ones."""
-import json
+import json, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import pandas as pd
 from . import config
 
+PAUSE = 0.3                                     # seconds between looks while a market's first price is still loading
 MAGIC, HOLD = 27010114, 27010115                # marks the same-day trades, and the S&P and gold holdings
 DONE = (10009, 10010)                           # done, and partly done
 
@@ -54,12 +55,19 @@ class MT5:
         i = self._check(self.a.account_info(), "the account")
         if i.login != self.login:
             raise BrokerError("The account in MetaTrader 5 was changed while the bot was running.")
-        return {"equity": float(i.equity), "balance": float(i.balance), "currency": i.currency, "can_trade": bool(i.trade_allowed and i.trade_expert)}
+        return {"equity": float(i.equity), "balance": float(i.balance), "currency": i.currency, "can_trade": bool(i.trade_allowed and i.trade_expert and self._check(self.a.terminal_info(), "its settings").trade_allowed)}
 
     def market(self, symbol):
         if not self.a.symbol_select(symbol, True):
             raise BrokerError(f"{symbol} is not offered on this account. Check the name in MetaTrader's Market Watch.")
-        i, t = self._check(self.a.symbol_info(symbol), symbol), self._check(self.a.symbol_info_tick(symbol), f"a price for {symbol}")
+        for _ in range(20):                                      # a market that was only just selected has no price for a moment
+            t = self._check(self.a.symbol_info_tick(symbol), f"a price for {symbol}")
+            if t.bid > 0 and t.ask > 0:
+                break
+            time.sleep(PAUSE)
+        else:
+            raise BrokerError(f"MetaTrader 5 has no price for {symbol}.")
+        i = self._check(self.a.symbol_info(symbol), symbol)
         self._value = self._values[symbol] = float(i.trade_tick_value) / float(i.trade_tick_size)
         return {"bid": float(t.bid), "offer": float(t.ask), "open": i.trade_mode == self.a.SYMBOL_TRADE_MODE_FULL and self._fresh(t), "smallest": float(i.volume_min), "step": float(i.volume_step),
                 "currency": i.currency_profit, "lot": float(i.trade_contract_size)}
