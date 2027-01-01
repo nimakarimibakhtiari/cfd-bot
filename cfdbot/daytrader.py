@@ -106,13 +106,15 @@ def status():
 
 
 def paper_report(log, leverage=1.0):
+    from . import funded
+
     def run(days):
         p = pd.Series({d: x["size"] * (x["points"] - x["trades"] * SIDE_POINTS["cfd"]) / x["price"] for d, x in days.items()}, dtype=float)
         p = (p - p.abs() * FX_FEE) * leverage
         e = (1 + p).cumprod()
         return {"days": len(p), "days_traded": int(sum(x["trades"] > 0 for x in days.values())), "change": round(float(e.iloc[-1] - 1), 4) if len(e) else 0.0, "worst_fall": round(float((e / e.cummax().clip(lower=1) - 1).min()), 4) if len(e) else 0.0}
     live = {d: x for d, x in log["days"].items() if x["seen_live"]}
-    return {"started": log["started"], "since_start": run(live), "filled_in_from_before": run({d: x for d, x in log["days"].items() if not x["seen_live"]}), "pretend_lucid_50K_one_micro": lucid(live),
+    return {"started": log["started"], "since_start": run(live), "filled_in_from_before": run({d: x for d, x in log["days"].items() if not x["seen_live"]}), "pretend_lucid_50K_one_micro": lucid(live), "pretend_fundednext_6K": funded.pretend(live), "pretend_fundednext_if_started_earlier": funded.pretend(log["days"]),
             "note": "Pretend money. It takes about 250 traded days before this says much about skill."}
 
 
@@ -277,8 +279,11 @@ def run_session(c, broker=None, sleep=time.sleep, clock=None):
     if broker is None:
         from .broker_capital import Capital
         broker = Capital(x["mode"])
-    t = Session(c.get("sameday", {}), broker, clock)
-    errors, last = 0, None
+    return loop(Session(c.get("sameday", {}), broker, clock), sleep)
+
+
+def loop(t, sleep=time.sleep):
+    errors, last, broker = 0, None, t.b
     while True:
         try:
             last, errors = t.step(), 0

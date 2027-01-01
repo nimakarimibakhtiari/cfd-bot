@@ -1,8 +1,59 @@
 # CFD bot
 
-A trend-following bot for a **demo** CFD account, plus a connector that lets Claude see its signals, search X through Grok, and read what hedge funds, US politicians and big futures traders report.
+Two methods, plus a connector that lets Claude see their signals, search X through Grok, and read what hedge funds, US politicians and big futures traders report.
 
-**It has no real-money mode.** It has losing years, and nothing here guarantees a profit. Most retail CFD accounts lose money.
+- **Trend bot:** holds 34 markets for weeks. Pretend money and IG demo only.
+- **Same-day method:** trades the Nasdaq 100 and is always out before the US close. It can run on a prop firm's test or funded account (MetaTrader 5), on Capital.com, or in NinjaTrader.
+
+**Both have losing years, and nothing here guarantees a profit.** Most retail CFD accounts lose money, and most people who buy prop-firm tests never get paid.
+
+## The funded-account plan (1 January 2027)
+
+**FundedNext Stellar 2-Step, 6K, for someone starting with £200.** Targets 8% then 5%, at most 5% lost in a day and 10% in total, own bots allowed under $50K with a $5 add-on.
+
+Simulated with this bot's own rules. £200 is never topped up, failed tests are bought again while it lasts, and rewards can pay for a bigger account. Two years, in pounds after fees:
+
+| History used | Ever paid | Finish ahead | Lose most of the £200 | Average a month | Months with money in |
+|---|---|---|---|---|---|
+| Half the past edge (the fair guess) | 73% | 53% | 38% | £9 | 13% |
+| Real order, every start 2005–2025 | 87% | 64% | 21% | £17 | 19% |
+| Since May 2024 only | 71% | 51% | 38% | £7 | 12% |
+| Real order, costs doubled | 81% | 56% | 36% | £11 | 15% |
+| No edge at all | 62% | 40% | 50% | £3 | 9% |
+
+- **It is not a monthly wage.** Nobody in 4,000 simulated runs was paid every month. The middle wait for the first money was 10 months.
+- These figures flatter it. They assume the firm always pays and never changes a rule.
+- Position size was picked on 2005–2020. My first rule was "highest average", which chose a setting where about 7 in 10 lost most of the £200, so I changed it to "best chance of finishing ahead".
+- Same £200 elsewhere, half the past edge: FTMO 2-Step 46% finish ahead, FTMO 1-Step 41%, LucidFlex 50K 25%.
+- **Check the nationality rule before paying.** FTMO refuses nationals of Iran, Syria, Myanmar and North Korea unless they live in the EEA, which the UK is not in. The5ers bars citizens of about 30 countries. FundedNext's CFD terms bar people living in Iran but do not list its citizens.
+
+### Set it up (Windows)
+
+1. Install MetaTrader 5 from the firm and log in yourself. The bot never sees the password.
+2. Turn on **Algo Trading** in MetaTrader's toolbar.
+3. Put the account size and stage in `config.toml` under `[funded]`.
+4. `.\windows\funded.ps1 check` looks at the account and says what is missing. It never trades.
+5. `.\windows\funded.ps1 install` runs it every weekday. `remove` stops it.
+
+The computer must be awake from 1:15pm to 9pm UK time. Every trade has a stop held at the broker, but if the computer dies mid-trade, close the position by hand before 9pm.
+
+What the bot does by itself: stops for the day at 80% of each limit, risks at most 80% of what is left before the 10% line, keeps funded risk under 3%, trades 6 minutes after the half hour to stay clear of big news, opens nothing after 3pm New York on Fridays, stops when the target is reached, and says when a payout can be asked for. It refuses real-money accounts.
+
+### How the same-day method has done
+
+Return per unit of risk (Sharpe ratio) after costs, deciding 6 minutes past the half hour:
+
+| 2005–11 | 2012–15 | 2016–20 | 2021–Apr 2024 | May 2024–Dec 2026 |
+|---|---|---|---|---|
+| -0.05 | 0.56 | 0.98 | 1.48 | 0.26 |
+
+It comes from a published study of 2007–2024 (Zarattini, Aziz and Barbon), and **has been much weaker since that study was published**. The bot's own code was replayed minute by minute on real prices and matched the research (correlation 0.97 in 2024–2026).
+
+Tried and left out: the same method on the S&P 500 and 25 other markets, the last half hour, opening-range breakouts, buying weak closes, splitting the trade over six decision minutes, and the study's average-price exit (better at normal costs, not at doubled ones).
+
+### AlgoXFlow's Discord alerts
+
+`cfdbot alerts` scores their public log against real option prices, for someone who is one or two five-minute bars late. Their log shows 73% winners averaging +28% a trade (410 trades, August to December 2026), but not when each alert was sent. If you pay 5% more and sell 5% lower than they say, that becomes +16%. At 10% it is +5%, and at 15% a loss. Wait for 100 scored trades before paying for it.
 
 ## How it has done
 
@@ -155,7 +206,7 @@ Fill in `.env` for the parts you use. Never commit it or paste keys into a chat.
    Run `cfdbot check` and compare with the deal ticket on IG's site. A wrong `gbp_per_point` means wrong position sizes. Then run `cfdbot backfill`. IG allows 10,000 price points a week, so 34 markets take two weekly runs.
    With your own data instead: `cfdbot import prices.csv` (a date column, then one column per market name).
 3. **IG demo.** Set `mode = "ig-demo"` and run `cfdbot run`.
-4. **Every weekday**, after the US close:
+4. **Every weekday**, after the US close (on Windows, `windows\daily.ps1`):
    ```cron
    CRON_TZ=Europe/London
    30 22 * * 1-5  cd /path/to/cfd-bot && .venv/bin/cfdbot update && .venv/bin/cfdbot run

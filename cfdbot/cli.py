@@ -1,10 +1,11 @@
 import argparse, json, sys
 import pandas as pd
-from . import app, companions, config, daytrader, filings, journal, news, prices, report
+from . import alerts, app, companions, config, daytrader, filings, funded, journal, news, prices, report
 
 HELP = {"run": "do today's cycle", "signals": "show what the strategy wants", "status": "account and scoreboard", "report": "write state/report.html", "news": "ask Grok for today's news", "watch": "scan the 2,000 X accounts on the watchlist, up to the daily budget", "politicians": "show new trades and holdings reported by US and UK politicians", "companions": "readings for the index fund and Bitcoin beside the bot", "log-news": "record a news reading from a JSON file",
         "find": "search IG's markets by name", "check": "show IG's details for the markets in config.toml", "backfill": "download price history from IG demo", "update": "download the latest prices (Yahoo in paper mode, IG in ig-demo mode)",
-        "import": "load prices from a CSV file", "sameday": "run the same-day Nasdaq method through today's US session (demo or live, see [sameday] in config.toml)", "sameday-paper": "score the same-day method on free prices with pretend money", "preflight": "check whether the demo record is good enough for live", "go-live": "unlock live trading for the same-day method (you have to type the loss you accept)",
+        "import": "load prices from a CSV file", "sameday": "run the same-day Nasdaq method through today's US session (demo or live, see [sameday] in config.toml)", "sameday-paper": "score the same-day method on free prices with pretend money", "funded": "run the same-day method through today's US session on a funded-account test in MetaTrader 5 (see [funded] in config.toml)", "alerts": "score AlgoXFlow's option alerts against real option prices, as a slightly late follower", "funded-check": "look at the MetaTrader 5 account and say whether everything is ready. Never trades",
+        "preflight": "check whether the demo record is good enough for live", "go-live": "unlock live trading for the same-day method (you have to type the loss you accept)",
         "halt": "stop trading", "resume": "allow trading again after a halt"}
 
 
@@ -40,6 +41,14 @@ def main(argv=None):
         return 1 if str(r["result"]).startswith(("error", "halted")) else 0
     elif x.cmd == "sameday-paper":
         show(daytrader.paper_update())
+    elif x.cmd == "funded":
+        r = funded.run(c)
+        show(r)
+        return 1 if str(r["result"]).startswith(("error", "halted")) else 0
+    elif x.cmd == "alerts":
+        show(alerts.update())
+    elif x.cmd == "funded-check":
+        show(funded.check(c))
     elif x.cmd == "preflight":
         show(daytrader.preflight(c))
     elif x.cmd == "go-live":

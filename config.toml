@@ -19,6 +19,12 @@ max_loss_gbp = 50            # stops for good after losing this much in total. C
 daily_loss = 0.03            # done for the day after losing this share of the account
 emergency_stop = 0.035       # stop held at the broker in case this computer dies
 
+[funded]                     # the same-day method on a prop firm's test or funded account, through MetaTrader 5. See README.
+rules = "fundednext-2step"   # or "ftmo-2step", "ftmo-1step"
+stage = "phase1"             # change to "phase2", then "funded", when the firm gives you the next login
+start_balance = 6000         # the size of the account you bought, in its own currency
+symbol = "auto"              # the firm's name for the Nasdaq 100. "auto" looks for the usual ones
+
 [news]
 model = "grok-4.7"
 
