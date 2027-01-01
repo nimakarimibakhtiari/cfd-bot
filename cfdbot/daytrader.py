@@ -42,23 +42,23 @@ def table(bars, minutes):
 
 
 def history(o, c, today):
-    """What 'usual' needs, from days before today: (average move at each slot, yesterday's close)."""
+    """From days before today: (average move at each slot, yesterday's close, how big to trade)."""
     past = [d for d in c.index if d < pd.Timestamp(today) and str(d.date()) not in CLOSED and np.isfinite(o.get(d, np.nan)) and np.isfinite(c.loc[d].reindex(s.SLOTS + [390])).all()]
     if len(past) < s.LOOKBACK or (pd.Timestamp(today) - past[-1]).days > 5:
-        return None, None
-    return s.usual([np.abs(c.loc[d, s.SLOTS].values / o[d] - 1) for d in past]), float(c.loc[past[-1], 390])
+        return None, None, 0.0
+    return s.usual([np.abs(c.loc[d, s.SLOTS].values / o[d] - 1) for d in past]), float(c.loc[past[-1], 390]), s.calm(c.loc[past, 390])
 
 
 # ---------------------------------------------------------------- pretend money, free prices
 
-SIDE_POINTS = {"cfd": 1.4, "future": 0.56}        # half of Capital.com's 1.8 point spread plus 0.5 slippage. Future: one tick plus $0.62
+SIDE_POINTS = {"cfd": 1.4, "future": 0.72}        # half of Capital.com's 1.8 point spread plus 0.5 slippage. Future: one tick plus $0.94
 FX_FEE = 0.007                                    # Capital.com's conversion charge on dollar gains and losses in a pound account
 LUCID = {"target": 3000, "max_loss": 2000, "best_day": 0.4, "win_day": 150, "cap": 2000}      # LucidFlex 50K, support.lucidtrading.com, 1 January 2027
 
 
 def replay(o, c, day, late=5):
     """One finished day, filled five minutes after each decision. -> result in points, one-way trades, worst open loss, entry price."""
-    usual, prev = history(o, c, day)
+    usual, prev, big = history(o, c, day)
     d = pd.Timestamp(day)
     if usual is None or d not in c.index or not np.isfinite(c.loc[d].reindex([390])).all():
         return None
@@ -75,7 +75,7 @@ def replay(o, c, day, late=5):
                 pos, entry = want, row[k]
         if k >= s.CLOSE:
             break
-    return {"points": float(pts), "trades": int(trades), "worst": float(low), "price": float(o[d])}
+    return {"points": float(pts), "trades": int(trades), "worst": float(low), "price": float(o[d]), "size": round(big, 3)}
 
 
 def paper_update(get=web.get, now=None):
@@ -107,7 +107,7 @@ def status():
 
 def paper_report(log, leverage=1.0):
     def run(days):
-        p = pd.Series({d: (x["points"] - x["trades"] * SIDE_POINTS["cfd"]) / x["price"] for d, x in days.items()}, dtype=float)
+        p = pd.Series({d: x["size"] * (x["points"] - x["trades"] * SIDE_POINTS["cfd"]) / x["price"] for d, x in days.items()}, dtype=float)
         p = (p - p.abs() * FX_FEE) * leverage
         e = (1 + p).cumprod()
         return {"days": len(p), "days_traded": int(sum(x["trades"] > 0 for x in days.values())), "change": round(float(e.iloc[-1] - 1), 4) if len(e) else 0.0, "worst_fall": round(float((e / e.cummax().clip(lower=1) - 1).min()), 4) if len(e) else 0.0}
@@ -214,14 +214,14 @@ class Session:
         m = self.b.market(self.x["epic"])
         if not m["open"] or not 0 < m["offer"] - m["bid"] < 0.0005 * m["bid"]:
             return "market shut or spread too wide"
-        usual, prev, day_open = self.context(now)
+        usual, prev, big, day_open = self.context(now)
         want = 0 if usual is None else s.wanted((m["bid"] + m["offer"]) / 2, day_open, prev, usual[s.SLOTS.index(slot)])
         have = 0 if p is None else 1 if p["size"] > 0 else -1
         if want != have:
             if p:
                 self.flatten(p, "signal changed")
             if want:
-                self.enter(want, m, a, lost, lost_today)
+                self.enter(want, m, a, lost, big)
         self.s["slot"] = slot
         self.save()
         self.log("sameday", day=self.s["day"], slot=slot, want=want, price=(m["bid"] + m["offer"]) / 2, equity=a["equity"], usual=None if usual is None else float(usual[s.SLOTS.index(slot)]))
@@ -230,19 +230,19 @@ class Session:
     def context(self, now):
         if self.hist is None or self.hist[0] != str(now.date()):
             o, c = table(self.b.bars(self.x["epic"], now), 30)
-            usual, prev = history(o, c, now.date())
+            usual, prev, big = history(o, c, now.date())
             day_open = o.get(pd.Timestamp(now.date()), np.nan)
             if usual is None or not np.isfinite(day_open):
                 self.log("sameday_problem", note="not enough price history, so no trades")
-                return None, None, None
-            self.hist = (str(now.date()), usual, prev, float(day_open))
+                return None, None, 0.0, None
+            self.hist = (str(now.date()), usual, prev, big, float(day_open))
         return self.hist[1:]
 
-    def enter(self, want, m, a, lost, lost_today):
+    def enter(self, want, m, a, lost, big):
         v = self.b.value_per_point(m["currency"], a["currency"], m["lot"])
         price = m["offer"] if want > 0 else m["bid"]
         room = self.x["max_loss_gbp"] - max(lost, 0)
-        n = s.size(a["equity"], price, v, self.x["leverage"], m["step"], m["smallest"], room, self.x["emergency_stop"])   # even a full stop-out stays inside the total limit
+        n = s.size(a["equity"], price, v, min(self.x["leverage"] * big, MAX_LEVERAGE), m["step"], m["smallest"], room, self.x["emergency_stop"])   # even a full stop-out stays inside the total limit
         if not n:
             self.log("sameday_problem", note="the smallest trade is too big for this account or the loss limit")
             return

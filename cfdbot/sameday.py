@@ -11,6 +11,7 @@ LOOKBACK = 14                                    # days in "usually"
 FIRST, LAST, STEP = 30, 360, 30                  # decisions at 10:00, 10:30 ... 15:30, as minutes after 09:30
 CLOSE = 385                                      # out at 15:55
 SLOTS = list(range(FIRST, LAST + 1, STEP))
+NORMAL_DAY = 0.0106                              # the Nasdaq's middling 14-day volatility, 2016 to 2026
 
 
 def usual(moves):
@@ -33,6 +34,15 @@ def wanted(price, day_open, prev_close, typical):
         return 0
     up, low = lines(day_open, prev_close, typical)
     return 1 if price > up else -1 if price < low else 0
+
+
+def calm(closes):
+    """Trade smaller when the market is wild and larger when it is quiet: 1 on a normal day, never above 2. 0 without 15 closes."""
+    c = np.asarray(closes, float)[-(LOOKBACK + 1):]
+    if len(c) < LOOKBACK + 1 or not (np.isfinite(c) & (c > 0)).all():
+        return 0.0
+    sd = np.std(c[1:] / c[:-1] - 1, ddof=1)
+    return float(min(2.0, NORMAL_DAY / sd)) if sd > 0 else 0.0
 
 
 def size(equity, price, value_per_point, leverage, step, smallest, risk_left=None, stop=None):

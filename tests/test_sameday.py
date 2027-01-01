@@ -83,6 +83,11 @@ def test_signal_lines_and_bad_numbers():
     assert s.usual(np.ones((13, 12))) is None and s.usual(np.full((20, 12), .01)) == pytest.approx(.01)
 
 
+def test_trades_smaller_in_wild_markets():
+    c = lambda sd: 100 * np.cumprod(1 + sd * np.array([1, -1] * 10)); assert s.calm(c(.0107)) == pytest.approx(.97, abs=.05) and s.calm(c(.0214)) == pytest.approx(.5, abs=.03) and s.calm(c(.001)) == 2
+    assert s.calm(c(.01)[:10]) == 0 and s.calm([100] * 20) == 0
+
+
 def test_size_rounds_down_and_respects_the_loss_left():
     assert s.size(1000, 25000, .8, 1, .001, .001) == .05
     assert s.size(1000, 25000, .8, 1, .001, .001, risk_left=17.5, stop=.035) == .025
@@ -93,7 +98,7 @@ def test_a_whole_day_opens_flips_and_ends_flat():
     f, c, x = start(daily_loss=.1); o, prev = levels(f)
     f.move(max(o, prev) * 1.012); assert x.step() == "long"
     assert len(f.pos) == 1 and f.orders[0]["direction"] == "BUY" and f.orders[0]["epic"] == "US100"
-    assert f.orders[0]["size"] * f.price * .8 <= 1000             # never more than the account at 1x
+    assert f.orders[0]["size"] * f.price * .8 <= 2000             # these quiet test days double the size at most
     assert x.step() == "waiting" and len(f.orders) == 1           # the same half hour is only traded once
     c.set("10:31"); f.move(min(o, prev) * .988); assert x.step() == "short" and [v["size"] < 0 for v in f.pos.values()] == [True]
     c.set("11:00"); f.move((o + prev) / 2); assert x.step() == "flat" and not f.pos
@@ -124,7 +129,7 @@ def test_a_full_stop_out_cannot_pass_the_total_limit():
 
 
 def test_stopped_out_means_no_more_trades_that_day():
-    f, c, x = start(); o, prev = levels(f); f.move(max(o, prev) * 1.03); x.step(); f.move(f.price * .96); assert not f.pos
+    f, c, x = start(max_loss_gbp=500); o, prev = levels(f); f.move(max(o, prev) * 1.03); x.step(); f.move(f.price * .96); assert not f.pos
     c.set("10:30"); f.move(max(o, prev) * 1.03); assert x.step() == "done for today" and len(f.orders) == 1
     c.set("10:00", "2027-01-07"); x.step(); assert x.s["done"] is False
 
@@ -180,6 +185,6 @@ def test_full_session_loop_runs_and_finishes():
 def test_pretend_money_matches_the_rules_and_tracks_lucid():
     f = FakeCapital(move=.003); five = f.hist.rename(columns={"o": "open", "c": "close"}).resample("5min").ffill(); five = five[(five.index.hour * 60 + five.index.minute >= 570) & (five.index.hour < 16)]
     o, c = dt.table(five, 5); got = [dt.replay(o, c, str(d.date())) for d in c.index]; assert got[0] is None and any(x and x["trades"] for x in got)
-    up = {f"d{i}": {"points": 300, "trades": 2, "worst": 0, "price": 25000} for i in range(9)}; r = dt.lucid(up); assert r["result"] == "passed" and r["on"] == "d5"
-    assert dt.lucid({"a": {"points": 50, "trades": 2, "worst": -1100, "price": 25000}})["result"] == "failed"
-    assert dt.lucid({"a": {"points": 2000, "trades": 2, "worst": 0, "price": 25000}})["result"] == "still going"     # one big day breaks the 40% rule
+    up = {f"d{i}": {"points": 300, "trades": 2, "worst": 0, "price": 25000, "size": 1} for i in range(9)}; r = dt.lucid(up); assert r["result"] == "passed" and r["on"] == "d5"
+    assert dt.lucid({"a": {"points": 50, "trades": 2, "worst": -1100, "price": 25000, "size": 1}})["result"] == "failed"
+    assert dt.lucid({"a": {"points": 2000, "trades": 2, "worst": 0, "price": 25000, "size": 1}})["result"] == "still going"     # one big day breaks the 40% rule
