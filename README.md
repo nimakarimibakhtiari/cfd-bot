@@ -27,6 +27,16 @@ Holds half Vanguard S&P 500 (VUAG) and half iShares Physical Gold (SGLN) in a Tr
 - Gold and US shares both did very well in these years. Expect less. The 2x and 3x funds are estimates, because most did not exist for the whole period.
 - Trading 212's own Pies can hold the same two funds without a bot.
 
+**With £100 a week added** (£300 to start, middle result, from half as good as the past to as good as the past, `research/topups.py`):
+
+| | You put in | ISA gain | Same-day Nasdaq on your own CFD account |
+|---|---|---|---|
+| 1 year | £5,300 | £130 to £320 | £30 to £90 |
+| 5 years | £25,400 | £3,900 to £9,500 | £1,000 to £2,400 |
+| 10 years | £50,600 | £12,900 to £40,600 | £3,900 to £10,000 |
+
+Top-ups are invested at the next weekday run, up to `use_gbp` in total. Set `use_gbp` to the most you would ever put in.
+
 **Set it up.** In the Trading 212 app switch to Practice, then Settings > API (Beta) > Generate API key. Allow account data, orders, portfolio and metadata. Put the key and secret in `.env` as `T212_PRACTICE_KEY` and `T212_PRACTICE_SECRET`. Then, in the `windows` folder: `ISA 1 check.cmd`, then `ISA 2 start.cmd`.
 
 **Real money** stays locked until practice has bought both funds and you type the loss you accept in `ISA 3 unlock real money.cmd`. Then add the live key and set `mode = "live"` under `[isa]` in `config.toml`. Raising `use_gbp` locks it again. It uses at most `use_gbp` of your money, never touches anything else in the account, never sends an order twice after a lost answer, and stops with a message if a fund, a currency or a price looks wrong. It has not run against the real service yet. Trading 212 calls its API a beta.
